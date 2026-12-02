@@ -1,4 +1,4 @@
---// (Update Check 1) =====================================================================================================
+--// =====================================================================================================
 --// WORST Hub (Super Power Training Simulator)
 --//   * Home     : welcome line, PLAYER STATUS card (your 5 SPTS stats), 4 right-hand status cards, Discord card (Ping / FPS / Executor)
 --//   * Main     : Train (Main / Sub Train, BT Chain, Death Grind, Auto Train ...), Quest (Auto Quest, Auto Claim), Teleport
@@ -843,7 +843,7 @@ new("UIGradient", {
 end
 icon(window, "logo", "", 56, 52, 60) -- only shows if an image id is set
 
-local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.0</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
+local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.1</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
 titleLabel.Size = UDim2.fromOffset(1150, 41)   -- wider so the version tag fits
 SPTS.subtitle = label(window, SPECIAL_IDS[player.UserId] and "Special" or "Ultimate", 108, 72, 19, C.sub, Enum.Font.Gotham)   -- (Special users see "Special"; Hunt key users see the time left)
 
@@ -1855,13 +1855,15 @@ loadstring(game:HttpGet(%q))()
 		return nil
 	end
 	local CACHE_FILE, CACHE_KEEP = "server_cache.json", 180
-	local function serverList()
-		-- a fresh saved list (from this or the last server) first
-		local okC, cached = pcall(function()
+	local function serverList(fresh)
+		-- a fresh saved list (from this or the last server) first - unless fresh: player counts in a saved list
+		-- can be up to 3 minutes old, too old when the count has to be right (Auto Server Hop)
+		local okC, cached = false, nil
+		if not fresh then okC, cached = pcall(function()
 			local raw = Store.read(CACHE_FILE)
 			local d = raw and HttpService:JSONDecode(raw)
 			if type(d) == "table" and type(d.list) == "table" and os.time() - (tonumber(d.at) or 0) < CACHE_KEEP then return d.list end
-		end)
+		end) end
 		if okC and cached and #cached > 0 then return cached end
 		local out, cursor = {}, ""
 		for _ = 1, 2 do
@@ -1897,7 +1899,7 @@ loadstring(game:HttpGet(%q))()
 	local function hop(reason, strict)
 		if hopping then return false, "already hopping" end
 		hopping = true
-		local list = serverList()
+		local list = serverList(strict)
 		local good = {}
 		for _, sv in ipairs(list) do
 			if sv.id ~= game.JobId and not recent[sv.id] and sv.playing < sv.maxPlayers
@@ -2130,6 +2132,12 @@ loadstring(game:HttpGet(%q))()
 					if not autoExec then
 						FX.Status.set("hopver", "Hop until below v" .. HOP_NEW_FROM .. " needs Auto Execute after Hop / Rejoin on", 15)
 						return
+					end
+					-- 5 s countdown before every hop (turn the toggle off during it to stay)
+					for left = 5, 1, -1 do
+						FX.Status.set("hopver", ("Server is v%s - hopping in %d s (turn off to stay)"):format(ver, left), 2)
+						task.wait(1)
+						if not (verOn and alive and my == verRun) then FX.Status.set("hopver", nil) return end
 					end
 					tries[#tries + 1] = os.time()
 					pcall(Store.write, VER_FILE, HttpService:JSONEncode(tries))
@@ -12416,4 +12424,7 @@ connect(UserInputService.InputBegan, function(input, gameProcessed)
 		task.spawn(minimize)
 	end
 end)
+
+
+
 print("[WORST Hub] UI loaded.")
