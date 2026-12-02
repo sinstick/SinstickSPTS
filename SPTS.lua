@@ -20,6 +20,7 @@ local SPECIAL_IDS = {
 	[2339544253] = true,
 }
 
+
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -243,6 +244,19 @@ function SPTS.log(kind, text)
 	table.insert(SPTS.logs, e)
 	if #SPTS.logs > SPTS.LOG_MAX then table.remove(SPTS.logs, 1) end
 	for _, f in ipairs(SPTS.logListeners) do pcall(f, e) end
+end
+-- TELEPORT LOG: every time the hub moves you more than TP_LOG_MIN studs it writes a line in Logs (who moved you + how far)
+SPTS.TP_LOG_MIN = 5
+function SPTS.logTp(who, hrp, to)
+	SPTS.lastHubTp = os.clock()   -- (the "moved by something else" watcher in the Logs part ignores the moments right after this)
+	pcall(function()
+		local pos = typeof(to) == "CFrame" and to.Position or to
+		local d = (hrp.Position - pos).Magnitude
+		if d > SPTS.TP_LOG_MIN then
+			local spot = SPTS.currentSpot and SPTS.currentSpot.name
+			SPTS.log("info", ("Teleport (%s): moved %d studs%s"):format(who, math.floor(d + 0.5), spot and (" - spot: " .. spot) or ""))
+		end
+	end)
 end
 SPTS.currentSpot = nil    -- { mode = "...", name = "..." }: where Auto Train has you right now (used to explain deaths)
 
@@ -1782,6 +1796,7 @@ local HOP = (function()
 	local NUMS = {}
 	for i = 1, 30 do NUMS[i] = tostring(i) end
 	local serverCount, hopIf = 5, 10
+	local hopIfWant = hopIf   -- the "Hop if" YOU picked (the real one is never under Server Count)
 	local hopping = false
 	local countEntry, hopIfEntry
 
@@ -1927,10 +1942,9 @@ loadstring(game:HttpGet(%q))()
 		desc = "How many players the server you join should have.",
 		callback = function(opt)
 			serverCount = tonumber(opt) or serverCount
-			if hopIf < serverCount and not Config.applying then   -- Hop if can't be lower: it moves up with it
-				hopIf = serverCount
-				if hopIfEntry._refresh then hopIfEntry._refresh(tostring(hopIf)) end
-			end
+			-- the real Hop if = what you picked, but never under Server Count (it goes back down when Server Count does)
+			hopIf = math.max(hopIfWant, serverCount)
+			if hopIf > hopIfWant and not Config.applying and hopIfEntry._refresh then hopIfEntry._refresh(tostring(hopIf)) end
 		end,
 	}
 	hopIfEntry = {
@@ -1938,7 +1952,10 @@ loadstring(game:HttpGet(%q))()
 		type = "dropdown", name = "Hop if", icon = "🚪", options = NUMS, default = tostring(hopIf), width = 120,
 		desc = "Hop away when the current server reaches this many players (not lower than Server Count).",
 		isDisabled = function(opt) return (tonumber(opt) or 0) < serverCount end,
-		callback = function(opt) hopIf = math.max(tonumber(opt) or hopIf, serverCount) end,
+		callback = function(opt)
+			hopIfWant = tonumber(opt) or hopIfWant
+			hopIf = math.max(hopIfWant, serverCount)
+		end,
 	}
 	local autoOn, autoRun = false, 0
 	local autoEntry = {
@@ -2030,60 +2047,6 @@ loadstring(game:HttpGet(%q))()
 		end
 	end)
 
-	-- TOGGLE "Hop until not v1.17": in a v1.17 server it hops (again and again - Auto Execute brings the hub back in
-	-- each new server) until the server is any other version (v1.16 servers are rare, so it can take many hops).
-	-- Max 40 hops an hour (counted in hop_version.json), then it stops and says so.
-	local VER_FILE, VER_MAX = "hop_version.json", 40
-	local verOn, verRun = false, 0
-	local verEntry = {
-		type = "toggle", name = "Hop until not v1.17", icon = "🔎",
-		desc = "Keeps hopping while the server is version 1.17, until it finds another version (1.16 servers are rare). Needs Auto Execute on.",
-		callback = function(v)
-			verOn = v == true
-			verRun = verRun + 1
-			if not verOn then FX.Status.set("hopver", nil) return end
-			local my = verRun
-			task.spawn(function()
-				-- wait for the game's version text (max 30 s)
-				local t0, ver = os.clock(), nil
-				repeat ver = SPTS.serverVersion() task.wait(0.5) until ver or os.clock() - t0 > 30 or not (verOn and alive and my == verRun)
-				if not (verOn and alive and my == verRun) then return end
-				-- hops in the last hour
-				local tries = {}
-				pcall(function()
-					local raw = Store.read(VER_FILE)
-					local d = raw and HttpService:JSONDecode(raw)
-					for _, at in ipairs(type(d) == "table" and d or {}) do if os.time() - at < 3600 then tries[#tries + 1] = at end end
-				end)
-				if ver ~= "1.17" then
-					SPTS.log("info", ("This server is version %s - staying here (Hop until not v1.17)."):format(ver or "unknown"))
-					FX.Status.set("hopver", ("Server version %s - not 1.17, staying"):format(ver or "?"), 15)
-					pcall(Store.write, VER_FILE, "[]")
-					return
-				end
-				while verOn and alive and my == verRun do
-					if #tries >= VER_MAX then
-						SPTS.log("info", ("Hop until not v1.17: %d hops in the last hour and only v1.17 servers - stopped. Try again later."):format(#tries))
-						FX.Status.set("hopver", "Only v1.17 servers found - stopped hopping for now", 30)
-						return
-					end
-					if not autoExec then
-						FX.Status.set("hopver", "Hop until not v1.17 needs Auto Execute after Hop / Rejoin on", 15)
-						return
-					end
-					tries[#tries + 1] = os.time()
-					pcall(Store.write, VER_FILE, HttpService:JSONEncode(tries))
-					FX.Status.set("hopver", ("Server is v1.17 - hopping (%d this hour)"):format(#tries))
-					hop("looking for a non-1.17 server")
-					if not (verOn and alive and my == verRun) then return end
-					table.remove(tries)   -- (that hop didn't happen: don't count it)
-					pcall(Store.write, VER_FILE, HttpService:JSONEncode(tries))
-					FX.Status.set("hopver", "Couldn't hop - trying again in 30 s", 30)
-					task.wait(30)
-				end
-			end)
-		end,
-	}
 	-- BUTTON "Copy Server ID": the ID of the server you're in (game.JobId) goes to your clipboard
 	local copyEntry = {
 		type = "button", name = "Copy Server ID", icon = "📋", btnText = "Copy", noSave = true,
@@ -2118,13 +2081,70 @@ loadstring(game:HttpGet(%q))()
 			return ok
 		end,
 	}
-	-- the same toggle for the Hunt tab (normal users don't have the Servers page): same code, same hop count
-	SPTS.huntVerEntry = {
-		type = "toggle", name = "Hop until below v1.17", icon = "🔎",
-		desc = "Keeps hopping while the server is version 1.17, until it finds an older one (1.16 servers are rare).",
-		callback = verEntry.callback,
+	-- TOGGLE "Hop until an older server": while this server's version is HOP_NEW_FROM or NEWER (1.17, 1.18, 1.19 ...)
+	-- it hops again and again (Auto Execute brings the hub back in each new server) until it lands on an older one (1.16 ...).
+	-- Older servers are rare, so it can take many hops: max VER_MAX hops an hour (counted in hop_version.json), then it stops.
+	local HOP_NEW_FROM = "1.17"
+	local VER_FILE, VER_MAX = "hop_version.json", 40
+	local function isNewVersion(ver)
+		local a, b = tostring(ver or ""):match("^(%d+)%.(%d+)$")
+		local x, y = HOP_NEW_FROM:match("^(%d+)%.(%d+)$")
+		a, b, x, y = tonumber(a), tonumber(b), tonumber(x), tonumber(y)
+		return a ~= nil and (a > x or (a == x and b >= y))
+	end
+	local verOn, verRun = false, 0
+	local verEntry = {
+		type = "toggle", name = "Hop until below v" .. HOP_NEW_FROM, icon = "🔎",
+		desc = "Keeps hopping while the server is version " .. HOP_NEW_FROM .. " or newer (1.18 ...), until it finds an older one. Needs Auto Execute on.",
+		callback = function(v)
+			verOn = v == true
+			verRun = verRun + 1
+			if not verOn then FX.Status.set("hopver", nil) return end
+			local my = verRun
+			task.spawn(function()
+				-- wait for the game's version text (max 30 s)
+				local t0, ver = os.clock(), nil
+				repeat ver = SPTS.serverVersion() task.wait(0.5) until ver or os.clock() - t0 > 30 or not (verOn and alive and my == verRun)
+				if not (verOn and alive and my == verRun) then return end
+				-- hops in the last hour
+				local tries = {}
+				pcall(function()
+					local raw = Store.read(VER_FILE)
+					local d = raw and HttpService:JSONDecode(raw)
+					for _, at in ipairs(type(d) == "table" and d or {}) do if os.time() - at < 3600 then tries[#tries + 1] = at end end
+				end)
+				if not isNewVersion(ver) then
+					SPTS.log("info", ("This server is version %s - staying here (Hop until below v%s)."):format(ver or "unknown", HOP_NEW_FROM))
+					FX.Status.set("hopver", ("Server version %s - older than %s, staying"):format(ver or "?", HOP_NEW_FROM), 15)
+					pcall(Store.write, VER_FILE, "[]")
+					return
+				end
+				while verOn and alive and my == verRun do
+					if #tries >= VER_MAX then
+						SPTS.log("info", ("Hop until below v%s: %d hops in the last hour and only new servers - stopped. Try again later."):format(HOP_NEW_FROM, #tries))
+						FX.Status.set("hopver", "Only new servers found - stopped hopping for now", 30)
+						return
+					end
+					if not autoExec then
+						FX.Status.set("hopver", "Hop until below v" .. HOP_NEW_FROM .. " needs Auto Execute after Hop / Rejoin on", 15)
+						return
+					end
+					tries[#tries + 1] = os.time()
+					pcall(Store.write, VER_FILE, HttpService:JSONEncode(tries))
+					SPTS.log("info", ("Server is v%s - hopping to find an older one (%d this hour)"):format(ver, #tries))
+					FX.Status.set("hopver", ("Server is v%s - hopping (%d this hour)"):format(ver, #tries))
+					hop("looking for a server older than " .. HOP_NEW_FROM)
+					if not (verOn and alive and my == verRun) then return end
+					table.remove(tries)   -- (that hop didn't happen: don't count it)
+					pcall(Store.write, VER_FILE, HttpService:JSONEncode(tries))
+					FX.Status.set("hopver", "Couldn't hop - trying again in 30 s", 30)
+					task.wait(30)
+				end
+			end)
+		end,
 	}
-	return { countEntry, hopIfEntry, autoEntry, nowEntry, execEntry, detailsEntry, verEntry, copyEntry, joinEntry }
+
+	return { countEntry, hopIfEntry, autoEntry, nowEntry, execEntry, detailsEntry, copyEntry, joinEntry, verEntry }
 end)()
 
 local TAB_SCRIPTS = {
@@ -2193,21 +2213,35 @@ local TAB_SCRIPTS = {
 			}
 		end)(),
 		(function()
-			-- TOGGLE "Anti Afk": Roblox kicks you after 20 minutes without input. When it notices you are idle,
-			-- this sends a tiny fake click so the kick never happens.
-			local conn
+			-- TOGGLE "Anti Afk": every PULSE_EVERY seconds it sends a quick right-click in the middle of the screen, the same kind
+			-- of input a real mouse makes (through VirtualInputManager). In SPTS a right-click only starts / stops turning the camera,
+			-- so it does nothing in the game. Nothing else is sent (no fake clicks on Roblox's idle signal any more).
+			local PULSE_EVERY = 240   -- 4 minutes
+			local run = 0
+			local function pulse()
+				pcall(function()
+					local VIM = game:GetService("VirtualInputManager")
+					local cam = workspace.CurrentCamera
+					local vp = cam and cam.ViewportSize or Vector2.new(800, 600)
+					local x, y = math.floor(vp.X / 2), math.floor(vp.Y / 2)
+					VIM:SendMouseButtonEvent(x, y, 1, true, game, 0)    -- (1 = right mouse button)
+					task.wait(0.05)
+					VIM:SendMouseButtonEvent(x, y, 1, false, game, 0)
+				end)
+			end
 			return {
 				type = "toggle", name = "Anti Afk", icon = "⏰", default = true,
-				desc = "Stops Roblox from kicking you for being idle (20 minutes).",
+				desc = "Every 4 minutes: a quick right-click in the middle of the screen, like a real mouse. It does nothing in SPTS (only turns the camera).",
 				callback = function(on)
-					if conn then conn:Disconnect() conn = nil end
+					run = run + 1
 					if not on then return end
-					conn = connect(player.Idled, function()
-						pcall(function()
-							local vu = game:GetService("VirtualUser")
-							vu:CaptureController()
-							vu:ClickButton2(Vector2.new())
-						end)
+					local my = run
+					task.spawn(function()
+						while alive and run == my do
+							task.wait(PULSE_EVERY)
+							if not (alive and run == my) then break end
+							pulse()
+						end
 					end)
 				end,
 			}
@@ -2234,9 +2268,10 @@ local TAB_SCRIPTS = {
 	-- SERVERS: everything about servers in one place
 	{ name = "Servers", entries = {
 		HOP[6],   -- Server Details
-		HOP[8],   -- Copy Server ID
-		HOP[9],   -- Join Server ID
+		HOP[7],   -- Copy Server ID
+		HOP[8],   -- Join Server ID
 		HOP[5],   -- Auto Execute after Hop / Rejoin
+		HOP[9],   -- Hop until below v1.17 (older server)
 		(function()
 			-- TOGGLE "Auto Rejoin when kicked": when Roblox shows a kick / disconnect message, joins the game again
 			-- (tries every 5 seconds until it works).
@@ -2281,7 +2316,6 @@ local TAB_SCRIPTS = {
 			}
 		end)(),
 		HOP[1], HOP[2], HOP[3], HOP[4],   -- Server Count, Hop if, Auto Server Hop, Hop Now
-		HOP[7],   -- Hop until not v1.17
 	} },
 	{ name = "General", entries = (function()
 		local RS = game:GetService("ReplicatedStorage")
@@ -2451,7 +2485,7 @@ local TAB_SCRIPTS = {
 					local hrp = char and char:FindFirstChild("HumanoidRootPart")
 					if not hrp or not mouse.Target then return end   -- (pointing at the sky: nothing to stand on)
 					hrp.AssemblyLinearVelocity = Vector3.zero
-					hrp.CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0, 5, 0))
+					SPTS.moveTo("Limitless Teleport (V)", hrp, CFrame.new(mouse.Hit.Position + Vector3.new(0, 5, 0)), true)
 				end
 				return {
 					type = "toggle", name = "Limitless Teleport", icon = "⚡",
@@ -2483,6 +2517,327 @@ local TAB_SCRIPTS = {
 if not SPTS.SPECIAL then
 	for i, pg in ipairs(TAB_SCRIPTS.Settings.pages) do
 		if pg.name == "Servers" then table.remove(TAB_SCRIPTS.Settings.pages, i) break end
+	end
+end
+
+-- MOVE METHOD (Settings > General): how the hub moves you when IT sends you somewhere (Auto Train spots, Hunt, Reputation,
+-- Teleport page, Wiki "Teleport There", Teleport to Player, Limitless Teleport). Hunt's "hold under the map" stays a teleport.
+--   Teleport [RISKY!!] = instant, exactly as before.
+--   Tween              = no teleport: you slide there in a straight line.
+--       Tween Mode "How much time" = it always takes that many seconds.   "How fast" = that many studs per second.
+-- SPTS.moveTo(who, hrp, cf, manual) does the move and WAITS until a tween is over (so the code that called it waits too).
+--   manual = true  (a button / key you pressed): a tween that is running is cancelled and the new one starts
+--   manual = false (the hub's own loops)       : skipped while a tween is running (it checks again later)
+do
+	local RunService = game:GetService("RunService")
+	local TELEPORT_OPT, TWEEN_OPT = "Teleport [RISKY!!]", "Tween"
+	SPTS.move = { method = "Teleport", basis = "How much time", time = 3, speed = 150 }
+	local cur = nil   -- the tween running now: { tw, conn }
+	local function stop()
+		local c = cur
+		cur = nil
+		if c then
+			if c.conn then c.conn:Disconnect() end
+			pcall(function() c.tw:Cancel() end)
+		end
+	end
+	table.insert(cleanupHooks, stop)
+	function SPTS.moveTo(who, hrp, cf, manual)
+		if not (hrp and hrp.Parent) then return false end
+		local to = (typeof(cf) == "CFrame") and cf or CFrame.new(cf)
+		if SPTS.move.method ~= "Tween" then
+			SPTS.logTp(who, hrp, to)
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = to
+			return true
+		end
+		if cur then
+			if not manual then return false end
+			stop()
+		end
+		local dist = (hrp.Position - to.Position).Magnitude
+		if dist < 0.5 then
+			hrp.CFrame = to
+			return true
+		end
+		local secs = (SPTS.move.basis == "How fast") and (dist / math.max(SPTS.move.speed, 1)) or SPTS.move.time
+		secs = math.max(secs, 0.05)
+		local tw = TweenService:Create(hrp, TweenInfo.new(secs, Enum.EasingStyle.Linear, Enum.EasingDirection.Out), { CFrame = to })
+		local me = { tw = tw }
+		cur = me
+		SPTS.lastHubTp = os.clock()
+		if dist > SPTS.TP_LOG_MIN then
+			SPTS.log("info", ("Tween (%s): %d studs in %.1f s"):format(who, math.floor(dist + 0.5), secs))
+		end
+		-- gravity / old speed would fight the tween: the speed is kept at zero while it moves
+		me.conn = RunService.Heartbeat:Connect(function()
+			SPTS.lastHubTp = os.clock()   -- (the "moved by something else" watcher stays quiet while the hub moves you)
+			if hrp.Parent then hrp.AssemblyLinearVelocity = Vector3.zero end
+		end)
+		local finished = false
+		tw.Completed:Connect(function() finished = true end)
+		tw:Play()
+		local t0 = os.clock()
+		while alive and not finished and cur == me and hrp.Parent and os.clock() - t0 < secs + 1.5 do task.wait() end
+		local arrived = finished and cur == me
+		if cur == me then stop() end
+		if hrp.Parent then hrp.AssemblyLinearVelocity = Vector3.zero end
+		return arrived
+	end
+
+	-- the rows in Settings > General (the Tween rows slide down when Tween is picked)
+	local methodEntry = {
+		type = "dropdown", name = "Move Method", icon = "🧭", options = { TELEPORT_OPT, TWEEN_OPT }, default = TELEPORT_OPT, width = 240,
+		desc = "Teleport: instant, risky. Tween: no teleport, you slide to the place (set how below).",
+		callback = function(opt) SPTS.move.method = (opt == TWEEN_OPT) and "Tween" or "Teleport" end,
+	}
+	local basisEntry = {
+		type = "dropdown", name = "Tween Mode", icon = "⚙", options = { "How fast", "How much time" }, default = "How much time", width = 240,
+		desc = "How fast: the slider is the speed (studs a second). How much time: the slider is the seconds it takes.",
+		callback = function(opt) SPTS.move.basis = (opt == "How fast") and "How fast" or "How much time" end,
+	}
+	local timeEntry = {
+		type = "slider", name = "Tween Time", icon = "⏱", min = 0.1, max = 30, default = 3, step = 0.1,
+		desc = "Every move takes this many seconds, short or long.",
+		format = function(v) return string.format("%.1f s", v) end,
+		callback = function(v) SPTS.move.time = tonumber(v) or 3 end,
+	}
+	local speedEntry = {
+		type = "slider", name = "Tween Speed", icon = "💨", min = 10, max = 2000, default = 150, step = 10,
+		desc = "You move this many studs every second (a longer way takes longer).",
+		format = function(v) return tostring(math.floor(v)) .. "/s" end,
+		callback = function(v) SPTS.move.speed = tonumber(v) or 150 end,
+	}
+	for i, pg in ipairs(TAB_SCRIPTS.Settings.pages) do
+		if pg.name == "General" then
+			table.insert(pg.entries, 1, methodEntry)
+			table.insert(pg.entries, 2, basisEntry)
+			table.insert(pg.entries, 3, timeEntry)
+			table.insert(pg.entries, 4, speedEntry)
+			-- TOGGLE "Always Fly": ON by itself at every execute (not saved). Off = the hub lands you and stops flying by itself.
+			table.insert(pg.entries, 5, {
+				type = "toggle", name = "Always Fly (RECOMMENDED FOR AUTO FARM!!)", icon = "🕊", default = true, noSave = true,
+				desc = "Auto Train flies up before each move to a spot and lands after it (Death Grind: after the death spot). Off = no flying.",
+				callback = function(v) SPTS.flyAlways = v == true end,
+			})
+			-- TOGGLE "Always Walk": ON by itself at every execute (not saved). Before a take-off the hub switches you to Walk.
+			table.insert(pg.entries, 6, {
+				type = "toggle", name = "Always Walk (before flying)", icon = "🚶", default = true, noSave = true,
+				desc = "Before each take-off, switches you to Walk (slower, lower jump) so you don't bump ceilings. Sets the Walk/Run key to Keypad 1.",
+				callback = function(v) SPTS.walkAlways = v == true end,
+			})
+			break
+		end
+	end
+
+	-- slides a row open (show) or closed, like the Sub Train row in Main
+	local state = {}
+	local function slideRow(entry, show)
+		local row = entry._row
+		local st = state[entry] or { shown = nil, n = 0 }
+		state[entry] = st
+		if not row or st.shown == show then return end
+		local animate = st.shown ~= nil
+		st.shown = show
+		st.n = st.n + 1
+		local my = st.n
+		row.ClipsDescendants = true
+		local stk = row:FindFirstChildOfClass("UIStroke")
+		local function tw(o, props, t, style, dir)
+			TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props):Play()
+		end
+		if not animate then
+			row.Visible = show
+			row.Size = UDim2.fromOffset(1066, 84)
+			if stk then stk.Transparency = 0 end
+		elseif show then
+			row.Size = UDim2.fromOffset(1066, 0)
+			if stk then stk.Transparency = 1 end
+			row.Visible = true
+			tw(row, { Size = UDim2.fromOffset(1066, 84) }, 0.35, Enum.EasingStyle.Quint)
+			if stk then tw(stk, { Transparency = 0 }, 0.35) end
+		else
+			tw(row, { Size = UDim2.fromOffset(1066, 0) }, 0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			if stk then tw(stk, { Transparency = 1 }, 0.18) end
+			task.delay(0.24, function() if my == st.n and row.Parent then row.Visible = false end end)
+		end
+	end
+	task.spawn(function()
+		while alive do
+			pcall(function()
+				local tween = SPTS.move.method == "Tween"
+				slideRow(basisEntry, tween)
+				slideRow(timeEntry, tween and SPTS.move.basis == "How much time")
+				slideRow(speedEntry, tween and SPTS.move.basis == "How fast")
+			end)
+			task.wait(0.3)
+		end
+	end)
+end
+
+-- BLACK SCREEN (Settings > Ui): the screen turns fully black (3D rendering off) and a card in the middle shows your specs:
+-- username (follows the footer Show / Hide button), the 5 stats, the current Main Quest, how long it takes to finish (Fist / Body /
+-- Psychic only, and only while Auto Kill is off) and what the hub is doing now. The hub window stays on top of the black
+-- (the black layer is under it); drag the window aside or use Mini Ui to see the whole card. Turning it off (or unloading) puts 3D back.
+do
+	local RunService = game:GetService("RunService")
+	local on, overlay = false, nil
+	local vals = {}   -- row key -> the value label
+	local function set3d(enabled) pcall(function() RunService:Set3dRenderingEnabled(enabled) end) end
+	local PW = 640
+	local function build()
+		overlay = new("Frame", {
+			Name = "WORSTBlackScreen", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+			BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 0, Visible = false,
+		}, gui)
+		local card = new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(PW, 480),
+			BackgroundColor3 = C.panel, BackgroundTransparency = 0.05, BorderSizePixel = 0,
+		}, overlay)
+		corner(card, UDim.new(0, 22))
+		ashStroke(stroke(card, Color3.new(1, 1, 1), 2.5, 0.1))
+		local cam = workspace.CurrentCamera
+		local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+		new("UIScale", { Scale = math.min(1, vp.X * 0.92 / PW, vp.Y * 0.92 / 500) }, card)
+		new("TextLabel", {
+			Position = UDim2.fromOffset(28, 16), Size = UDim2.fromOffset(PW - 56, 30), BackgroundTransparency = 1, Text = "WORST  ·  Black Screen",
+			TextColor3 = C.text, TextSize = 24, Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left,
+		}, card)
+		new("TextLabel", {
+			Position = UDim2.fromOffset(28, 46), Size = UDim2.fromOffset(PW - 56, 20), BackgroundTransparency = 1,
+			Text = "3D rendering is off - turn Black Screen off in Settings > Ui to see the game again.",
+			TextColor3 = C.sub, TextSize = 13, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left,
+		}, card)
+		local y = 80
+		local function row(key, name, h)
+			h = h or 30
+			new("TextLabel", {
+				Position = UDim2.fromOffset(28, y), Size = UDim2.fromOffset(180, h), BackgroundTransparency = 1, Text = name,
+				TextColor3 = C.sub, TextSize = 15, Font = Enum.Font.GothamMedium,
+				TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+			}, card)
+			local v = new("TextLabel", {
+				Position = UDim2.fromOffset(220, y), Size = UDim2.fromOffset(PW - 248, h), BackgroundTransparency = 1, Text = "...",
+				TextColor3 = C.text, TextSize = 17, Font = Enum.Font.GothamBold, TextWrapped = true, RichText = false,
+				TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+			}, card)
+			vals[key] = v
+			y = y + h + 6
+			return v
+		end
+		local pl = row("player", "Roblox username")
+		if FX.names then
+			FX.names.add(pl, player.Name, "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}")
+		else
+			pl.Text = player.Name
+		end
+		row("FS", "Fist Strength")
+		row("BT", "Body Toughness")
+		row("PP", "Psychic Power")
+		row("MS", "Movement Speed")
+		row("JF", "Jump Force")
+		row("quest", "Current Quest", 92)
+		row("time", "Time to finish", 50)
+		row("now", "Doing now", 50)
+		card.Size = UDim2.fromOffset(PW, y + 14)
+	end
+	local function update()
+		if not (overlay and on) then return end
+		for _, st in ipairs(SPTS.STATS) do
+			local lab = vals[st.key]
+			if lab then
+				local ok, cur = pcall(SPTS.read, st)
+				local okM, m = pcall(SPTS.mult, st)
+				lab.Text = (ok and cur) and (SPTS.fmt(cur) .. ((okM and m) and ("    " .. m) or "")) or "--"
+			end
+		end
+		-- the current Main Quest: every part that isn't finished
+		local list = SPTS._readQuests and SPTS._readQuests("Main")
+		local lines = {}
+		for _, q in ipairs(list or {}) do
+			if not q.done then lines[#lines + 1] = ("%s  %s  (%d%%)"):format(q.name, q.prog, math.floor((q.pct or 0) * 100)) end
+		end
+		local head = SPTS.mainQuest and ("#" .. SPTS.mainQuest.No .. "  ") or ""
+		local qt
+		if not list then qt = "Can't read the Main Quest panel."
+		elseif #lines == 0 then qt = head .. "All parts are done."
+		else
+			if #lines > 3 then
+				local extra = #lines - 3
+				lines = { lines[1], lines[2], lines[3], ("+%d more"):format(extra) }
+			end
+			qt = head .. table.concat(lines, "\n")
+		end
+		vals.quest.Text = qt
+		local ok, s1 = pcall(SPTS.questEstimateText)
+		vals.time.Text = ok and s1 or "--"
+		local S, now = FX.Status, nil
+		for _, k in ipairs(S.order) do if S.text[k] then now = S.text[k] break end end
+		vals.now.Text = now or "Idle - nothing is running"
+	end
+	local blackEntry = {
+		type = "toggle", name = "Black Screen", icon = "🌑", default = false,
+		desc = "Screen goes black (3D rendering off) and your specs show in the middle. Good for AFK farming.",
+		callback = function(v)
+			on = v == true
+			if on then
+				if not overlay then build() end
+				overlay.BackgroundTransparency = 1
+				overlay.Visible = true
+				TweenService:Create(overlay, TweenInfo.new(0.3), { BackgroundTransparency = 0 }):Play()
+				set3d(false)
+				pcall(update)
+			else
+				set3d(true)
+				if overlay then
+					TweenService:Create(overlay, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
+					task.delay(0.22, function() if overlay and not on then overlay.Visible = false end end)
+				end
+			end
+		end,
+	}
+	for _, pg in ipairs(TAB_SCRIPTS.Settings.pages) do
+		if pg.name == "Ui" then
+			table.insert(pg.entries, 2, blackEntry)   -- (right under Animated Background)
+			break
+		end
+	end
+	task.spawn(function()
+		while alive do
+			if on then pcall(update) end
+			task.wait(1)
+		end
+	end)
+end
+
+-- MOVE COVER: a plain black screen (no specs, 3D stays on) that hides how Auto Train moves you. SPTS.coverOn() makes the screen
+-- black (and waits until it is), SPTS.coverOff() brings it back. Auto Train uses it around every move to a training spot:
+-- on BEFORE the take-off, off after the move (and the landing). Death Grind: every trip (to the rest spot and back) is covered.
+-- SPTS.coverMoves = false switches it off. It sits under the hub window, like the Black Screen. Safety: it never stays more than 90 s.
+do
+	SPTS.coverMoves = true
+	local cover, token = nil, 0
+	function SPTS.coverOn()
+		if not (SPTS.coverMoves and alive) then return end
+		if not cover then
+			cover = new("Frame", {
+				Name = "WORSTMoveCover", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
+				BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 0, Visible = false,
+			}, gui)
+		end
+		token = token + 1
+		local my = token
+		cover.Visible = true
+		TweenService:Create(cover, TweenInfo.new(0.12), { BackgroundTransparency = 0 }):Play()
+		task.delay(90, function() if token == my then SPTS.coverOff() end end)
+		task.wait(0.15)   -- (fully black before anything else happens)
+	end
+	function SPTS.coverOff()
+		token = token + 1
+		local my = token
+		if not cover then return end
+		TweenService:Create(cover, TweenInfo.new(0.3), { BackgroundTransparency = 1 }):Play()
+		task.delay(0.32, function() if cover and token == my then cover.Visible = false end end)
 	end
 end
 
@@ -2742,6 +3097,16 @@ do
 			-- (BT uses push-ups, key 2), and if your HP is about to run out you are put back where training started.
 			local belowAnchor = nil
 			local lastHealth, ticks = nil, {}   -- damage of the last ticks at the current spot (cleared on every teleport)
+			-- SPOT CHANGE LOG: one Logs line each time the spot changes, with the reason and the stat the hub read at that moment
+			-- (shows if a move came from the rest timer, healing, or a stat reading that dropped for a moment)
+			local lastLoggedSpot = {}   -- mode -> the spot name last logged
+			local function logMove(mode, name, why, sa, tgtName)
+				local from = lastLoggedSpot[mode]
+				lastLoggedSpot[mode] = name
+				if not from or from == name then return end
+				SPTS.log("info", ("Moved %s -> %s (%s; %s read as %s, best spot for it: %s)"):format(
+					from, name, why, tostring(sa.key), SPTS.fmt(sa.have), tostring(tgtName)))
+			end
 
 			-- records a tick when HP went down since the last check; returns the biggest recent tick (0 = none seen yet)
 			local function tickDamage(hum)
@@ -2763,8 +3128,22 @@ do
 				local hrp = char and char:FindFirstChild("HumanoidRootPart")
 				if not hrp then return end
 				if (hrp.Position - spot.Position).Magnitude > (leashOf[spot] or SPOT_RADIUS) then
-					hrp.AssemblyLinearVelocity = Vector3.zero
-					hrp.CFrame = spot
+					-- HIDE THE MOVE: the screen goes black BEFORE the take-off and comes back once you have arrived (and landed)
+					SPTS.coverOn()
+					local okRun, errRun = pcall(function()
+						-- FLY FIRST (Always Fly): up to 10 take-offs before the move; no luck = it moves anyway
+						if SPTS.ensureFly then
+							SPTS.ensureFly(10)
+							hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+							if not hrp or SPTS.tpHeld() then return end   -- (died / respawned meanwhile)
+						end
+						hrp.AssemblyLinearVelocity = Vector3.zero
+						SPTS.moveTo("Auto Train spot", hrp, spot, false)
+						-- LAND after the move (Death Grind resting: stays up until the move to the death spot)
+						if SPTS.landNow and not SPTS.dgRest then SPTS.landNow() end
+					end)
+					SPTS.coverOff()
+					if not okRun then error(errRun, 0) end
 				end
 			end
 
@@ -2778,6 +3157,7 @@ do
 
 			-- Picks the spot for this moment (stat + health) and keeps you there. force = teleport check right now.
 			local function spotStep(mode, force)
+				SPTS.dgRest = false   -- (true only while Death Grind rests at the lower spot: the hub stays in the air until the death spot)
 				-- just respawned: do nothing for RESPAWN_HOLD seconds, then go to the right spot right away
 				if SPTS.tpHeld() then
 					FX.Status.set("equip", "Respawned - waiting a moment before moving")
@@ -2824,7 +3204,7 @@ do
 					if tick > 0 and hum.Health <= tick * TICKS_LEFT and hrp and belowAnchor and not SPTS.tpHeld() then
 						-- about to die: back to where training started
 						hrp.AssemblyLinearVelocity = Vector3.zero
-						hrp.CFrame = belowAnchor
+						SPTS.moveTo("Auto Train back to start", hrp, belowAnchor, false)
 						lastHealth, ticks = nil, {}
 						SPTS.log("retreat", ("HP %d%% - moved back to where %s training started"):format(math.floor(hp * 100), mode))
 					elseif belowAnchor and os.clock() - lastSpotCheck >= SPOT_CHECK then
@@ -2872,6 +3252,8 @@ do
 					atIdx, healing = want, false
 					spotCF = list[want].cf
 					SPTS.currentSpot = { mode = mode, name = list[want].name }
+					logMove(mode, list[want].name, resting and "resting after a death" or "rest over / Death Grind target", sa, list[tgt].name)
+					SPTS.dgRest = resting == true
 					local every = ((leashOf[list[want].cf] or SPOT_RADIUS) < 15) and TIGHT_CHECK or SPOT_CHECK
 					if changed or force or os.clock() - lastSpotCheck >= every then
 						lastSpotCheck = os.clock()
@@ -2959,6 +3341,7 @@ do
 				atIdx = want
 				spotCF = list[want].cf
 				SPTS.currentSpot = { mode = mode, name = list[want].name }
+				logMove(mode, list[want].name, healing and "healing" or (want == target and "best spot for your stat" or "held back"), sa, list[target].name)
 				local every = ((leashOf[list[want].cf] or SPOT_RADIUS) < 15) and TIGHT_CHECK or SPOT_CHECK
 				if mode == "Movement Speed" or mode == "Jump Power" then
 					-- once only: you can walk / run anywhere after that (back to the spot only after a death)
@@ -3017,6 +3400,45 @@ do
 			-- The hub reads that message as it goes out (it is passed on unchanged). True = flying: nothing is pressed.
 			-- False = not flying: take off. (Executor without hookmetamethod: the hub looks at your character instead.)
 			SPTS.flyPsy = true
+			-- ALWAYS FLY while Auto Train is on, whenever the training is NOT Movement / Jump (the Settings > General toggle sets this).
+			-- Not wanted: Main Train Movement Speed / Jump Power, a Sub Train that taps W / S and jumps, a BT chain, BT push-ups,
+			-- Auto Kill (Hunt) / Reputation running. Flying still needs 10K Jump Force + 10K Psychic Power.
+			SPTS.flyAlways = true
+			SPTS.flyStay = false   -- true = ALSO stay in the air all the time while Auto Train is on (the old Always Fly)
+			-- FLYING NEEDS MAIN QUEST #10 DONE (the "10K JF + 10K PP" quest). The game tells us which Main Quest you are on
+			-- (UpdateBasicStats -> QuestData.MainQuest = { No = 22, Done = false }). Not known yet = flying is allowed (the stats
+			-- check and the failed-take-off handling decide). Change the number here if it turns out to be another quest.
+			SPTS.FLY_QUEST = 10
+			SPTS.mainQuest = nil
+			-- VOLCANO EXCEPTION: when you are standing IN the volcano (the 10M BT area) right now, no flight is wanted there (closed place):
+			-- the hub moves you straight away. Only where you ARE, not where you're going. Radius = a guess, change it here.
+			SPTS.VOLCANO_RADIUS = 60
+			function SPTS.inVolcano()
+				local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				if not hrp then return false end
+				for _, sp in ipairs(SPTS.SPOTS["Body Toughness"] or {}) do
+					if sp.name == "10M BT area" then return (hrp.Position - sp.cf.Position).Magnitude <= SPTS.VOLCANO_RADIUS end
+				end
+				return false
+			end
+			function SPTS.flyUnlocked()
+				local q = SPTS.mainQuest
+				if not q then return true end
+				return q.No > SPTS.FLY_QUEST or (q.No == SPTS.FLY_QUEST and q.Done == true)
+			end
+			task.spawn(function()
+				local rs = game:GetService("ReplicatedStorage")
+				local rem = rs:FindFirstChild("RemoteEvent") or rs:WaitForChild("RemoteEvent", 30)
+				if not rem then return end
+				connect(rem.OnClientEvent, function(d)
+					if type(d) ~= "table" or d[1] ~= "UpdateBasicStats" or type(d[2]) ~= "table" then return end
+					local qd = d[2].QuestData
+					local mq = type(qd) == "table" and qd.MainQuest
+					if type(mq) == "table" and tonumber(mq.No) then
+						SPTS.mainQuest = { No = tonumber(mq.No), Done = mq.Done == true }
+					end
+				end)
+			end)
 			SPTS.flyingNow = false
 			SPTS.flyStatus, SPTS.flyStatusAt = nil, 0
 			local flyHooked = false
@@ -3043,10 +3465,88 @@ do
 				if SPTS.flyStatus ~= nil and os.clock() - SPTS.flyStatusAt < 2.5 then return SPTS.flyStatus end
 				return nil
 			end
+			-- ALWAYS WALK (the toggle under Always Fly): before every take-off the hub makes sure you are in the game's WALK state
+			-- (slower, lower jump: running fast / jumping high bumps the ceiling in closed places and the flight fails).
+			-- Walk / Run is a hotkey the game keeps on the server (Register_Hotkey_Request <key>, "WalkRunToggle"): the hub sets that
+			-- key to SPTS.WALK_KEY, then presses it. It looks at your WalkSpeed / JumpPower to know if you're slow (tested by hand:
+			-- Walk = WalkSpeed 10 / JumpPower 50, Run = 98 / 129 on this account - Run grows with your stats, Walk doesn't).
+			SPTS.walkAlways = true
+			SPTS.WALK_KEY = Enum.KeyCode.KeypadOne
+			SPTS.SLOW_WALKSPEED, SPTS.SLOW_JUMP = 16, 60   -- at or under both = slow enough
+			local walkKeySeen = nil   -- the key the game says Walk / Run is on right now
+			task.spawn(function()
+				local rs = game:GetService("ReplicatedStorage")
+				local rem = rs:FindFirstChild("RemoteEvent") or rs:WaitForChild("RemoteEvent", 30)
+				if not rem then return end
+				connect(rem.OnClientEvent, function(d)
+					if type(d) == "table" and d[1] == "Register_Hotkey_Handler" and type(d[2]) == "table" and d[2].WalkRunToggle then
+						walkKeySeen = tostring(d[2].WalkRunToggle)
+					end
+				end)
+			end)
+			local hubWalk = false   -- true once the HUB switched you from Run to Walk (so only the hub's own switch is undone)
+			local function isSlow(hum)
+				if hum.WalkSpeed > SPTS.SLOW_WALKSPEED then return false end
+				if hum.UseJumpPower then return hum.JumpPower <= SPTS.SLOW_JUMP end
+				return true
+			end
+			-- returns true when you are in Walk (slow) at the end
+			local function ensureSlow()
+				if not SPTS.walkAlways then return true end
+				local char = player.Character
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				if not (hum and hum.Health > 0) then return false end
+				if isSlow(hum) then return true end
+				if UserInputService:GetFocusedTextBox() then return false end   -- (a key press would be typed into the box)
+				local rem = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
+				if rem and walkKeySeen ~= SPTS.WALK_KEY.Name then
+					pcall(function() rem:FireServer({ "Register_Hotkey_Request", SPTS.WALK_KEY, "WalkRunToggle" }) end)
+					local t0 = os.clock()
+					while alive and walkKeySeen ~= SPTS.WALK_KEY.Name and os.clock() - t0 < 3 do task.wait(0.1) end
+				end
+				for _ = 1, 3 do   -- (the key TOGGLES: after a press the hub waits to see the change before it presses again)
+					pressKey(SPTS.WALK_KEY)
+					local t0 = os.clock()
+					while alive and os.clock() - t0 < 1.2 do
+						if isSlow(hum) then
+							hubWalk = true
+							SPTS.log("info", "Switched to Walk before flying (slower, so you don't bump the ceiling).")
+							return true
+						end
+						task.wait(0.1)
+					end
+				end
+				SPTS.log("info", "Couldn't switch to Walk after 3 presses - flying anyway.")
+				return false
+			end
+			-- BACK TO RUN: when Auto Train is turned off, the Walk the hub switched on is switched off again (same key press).
+			-- It only presses when the hub made you walk AND you are still slow now (if you already switched back, nothing is pressed).
+			local function restoreRun()
+				if not (hubWalk and alive) then return end
+				local char = player.Character
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				if not (hum and hum.Health > 0) then return end
+				if not isSlow(hum) then hubWalk = false return end   -- (already running)
+				if UserInputService:GetFocusedTextBox() then return end
+				for _ = 1, 3 do
+					pressKey(SPTS.WALK_KEY)
+					local t0 = os.clock()
+					while alive and os.clock() - t0 < 1.2 do
+						if not isSlow(hum) then
+							hubWalk = false
+							SPTS.log("info", "Auto Train is off - back to Run.")
+							return
+						end
+						task.wait(0.1)
+					end
+				end
+				SPTS.log("info", "Couldn't switch back to Run after 3 presses - press the Walk/Run key (Keypad 1) yourself.")
+			end
 			-- takes off like you do: Meditate away, SPACE (jump), SPACE in the air. Meditate comes back once flying.
 			local lastTakeoff = 0
 			local failed, flyBlockedUntil = 0, 0   -- take-offs in a row that didn't fly; after 3 the hub waits 5 minutes
-			local function takeOff(hum)
+			local function takeOff(hum, noBlock)   -- noBlock = used by "fly before moving": no 5-minute block, just try again
+				ensureSlow()   -- (Always Walk: slow first, then the jump)
 				lastTakeoff = os.clock()
 				SPTS.flyHoldUntil = os.clock() + 3   -- (hands stay empty until flying, max 3 s)
 				hum:UnequipTools()
@@ -3066,12 +3566,105 @@ do
 				end
 				SPTS.flyHoldUntil = 0
 				-- didn't fly 3 times in a row = you can't fly yet: stop trying for 5 minutes (no jumping around for nothing)
-				if flew then failed = 0 else
+				if flew then failed = 0 elseif not noBlock then
 					failed = failed + 1
 					if failed >= 3 then
 						failed, flyBlockedUntil = 0, os.clock() + 300
-						SPTS.log("info", "Couldn't take off 3 times - you can't fly yet. Trying again in 5 minutes (meditating on the ground until then).")
+						SPTS.log("info", "Couldn't take off 3 times - you can't fly yet. Trying again in 5 minutes.")
 					end
+				end
+				return flew
+			end
+			-- LANDING: when Always Fly is switched off or Auto Train is turned off, the flight the hub started is switched off too.
+			-- It does what you do by hand: Meditate away, then ONE press of SPACE (taking off is two) - then waits for the game to say
+			-- "not flying" (if it still doesn't land, the Logs say so after 3 tries).
+			local hubFlew = false   -- true once the hub wanted you flying (so it only lands a flight the hub started)
+			local lastLand, landFails = 0, 0
+			connect(player.CharacterAdded, function() hubFlew = false end)
+			local function landOff(hum, why)
+				lastLand = os.clock()
+				SPTS.flyHoldUntil = os.clock() + 3   -- (hands stay empty meanwhile)
+				hum:UnequipTools()
+				task.wait(0.3)
+				pressKey(Enum.KeyCode.Space)   -- (one press of Space lands you)
+				local t0, down = os.clock(), false
+				while alive and os.clock() - t0 < 2.5 do
+					local says = gameSaysFlying()
+					if says == false or (says == nil and hum.FloorMaterial ~= Enum.Material.Air) then down = true break end
+					task.wait(0.1)
+				end
+				SPTS.flyHoldUntil = 0
+				if down then
+					hubFlew, landFails = false, 0
+					SPTS.log("info", "Landed (" .. (why or "Always Fly or Auto Train was turned off") .. ").")
+				else
+					landFails = landFails + 1
+					if landFails >= 3 then
+						hubFlew, landFails = false, 0
+						SPTS.log("info", "Couldn't stop the flight 3 times - land by hand (press Space).")
+					end
+				end
+			end
+			-- true when Always Fly wants you in the air right now (same rules as the fly loop below)
+			local function alwaysWanted()
+				if not (SPTS.flyAlways and on) or SPTS.huntActive or SPTS.grindBusy or not SPTS.flyUnlocked() or SPTS.inVolcano() then return false end
+				local m = SPTS.mainTrain
+				return not SPTS.MODE_STAT[m]                                       -- (Movement Speed / Jump Power: no)
+					and not (SPTS.SUB_FOR[m] and SPTS.subMoves() and not SPTS.belowMin)  -- (the W / S + jump Sub Train: no)
+					and SPTS.belowMin ~= "Body Toughness"                          -- (push-ups: no)
+					and not SPTS.chainActive(m)                                    -- (a BT chain: no)
+			end
+			-- FLY BEFORE MOVING: before Auto Train moves you to a training spot (also the Death Grind trips back to it), it first gets
+			-- you in the air - up to `tries` take-offs. Already flying = nothing to do. All tries failed = the move happens anyway
+			-- (the next move tries again, `tries` more times). Needs 10K Jump Force + 10K Psychic Power, or it moves right away.
+			-- The fly loop below waits while this runs (flyBusy). Returns true when you are flying.
+			local flyBusy = false
+			local function ensureFly(tries)
+				if flyBusy or not alwaysWanted() then return true end
+				local jf, pp = sptsStat("JF"), sptsStat("PP")
+				if (jf or 0) < 10e3 or (pp or 0) < 10e3 then return false end
+				local function flyingOk(hum)
+					local says = gameSaysFlying()
+					if says ~= nil then return says end
+					return hum.FloorMaterial == Enum.Material.Air and hum.RootPart ~= nil and hum.RootPart.AssemblyLinearVelocity.Y > -25
+				end
+				flyBusy = true
+				local okRun, flying = pcall(function()
+					hookFlyStatus()
+					for i = 1, tries do
+						local char = player.Character
+						local hum = char and char:FindFirstChildOfClass("Humanoid")
+						if not (alive and hum and hum.Health > 0 and alwaysWanted()) then return false end
+						if flyingOk(hum) then return true end
+						FX.Status.set("equip", ("Taking off before moving (try %d/%d)"):format(i, tries))
+						if takeOff(hum, true) then return true end
+					end
+					return false
+				end)
+				flyBusy = false
+				flying = okRun and flying == true
+				if flying then
+					hubFlew = true
+				else
+					SPTS.log("info", ("Couldn't take off %d times before moving - moving anyway."):format(tries))
+				end
+				return flying
+			end
+			SPTS.ensureFly = ensureFly
+			-- LAND AFTER THE MOVE: called right after Auto Train's move to a spot. Lands you if the hub flew you there
+			-- (one Space press, up to 3 tries). Death Grind: while it is resting at the lower spot (SPTS.dgRest) it stays in the air
+			-- and only lands after the move to the death spot.
+			function SPTS.landNow()
+				if flyBusy or not hubFlew then return end
+				local ch = player.Character
+				local hm = ch and ch:FindFirstChildOfClass("Humanoid")
+				if not (hm and hm.Health > 0) then return end
+				hookFlyStatus()
+				local says = gameSaysFlying()
+				if says == false or (says == nil and hm.FloorMaterial ~= Enum.Material.Air) then hubFlew = false return end
+				for _ = 1, 3 do
+					if not hubFlew or not alive then break end
+					landOff(hm, "after the move")
 				end
 			end
 			task.spawn(function()
@@ -3079,14 +3672,41 @@ do
 				while alive do
 					task.wait(0.3)
 					local ok = pcall(function()
+						if flyBusy then return end   -- ("fly before moving" is taking off right now)
 						local jf, pp = sptsStat("JF"), sptsStat("PP")
 						-- Fly needs 10K Jump Force (the game's message) and 10K Psychic Power (the SPTS wiki)
-						local want = SPTS.flyPsy and SPTS.psyBelowAt and os.clock() - SPTS.psyBelowAt < 3 and (jf or 0) >= 10e3
+						local psyCase = (SPTS.flyPsy and SPTS.psyBelowAt and os.clock() - SPTS.psyBelowAt < 3) and true or false
+						local alwaysCase = SPTS.flyStay and alwaysWanted()   -- (off: flight is only around the moves, see ensureFly / landNow)
+						local unlocked = SPTS.flyUnlocked()
+						if not unlocked and not SPTS.flyLockLogged and ((SPTS.flyAlways and on) or psyCase) then
+							SPTS.flyLockLogged = true
+							SPTS.log("info", ("Flying is locked until Main Quest #%d is finished (you are on #%s) - not flying yet."):format(
+								SPTS.FLY_QUEST, tostring(SPTS.mainQuest and SPTS.mainQuest.No or "?")))
+						elseif unlocked then
+							SPTS.flyLockLogged = nil
+						end
+						local want = (psyCase or alwaysCase) and unlocked and (jf or 0) >= 10e3
 							and (pp or 0) >= 10e3 and os.clock() >= flyBlockedUntil
+						if want then hubFlew = true end
+						-- Always Fly switched off, or Auto Train turned off: land (only a flight the hub started)
+						if not want and hubFlew and not psyCase and (not on or not SPTS.flyAlways) and os.clock() - lastLand > 4 then
+							local ch0 = player.Character
+							local hm0 = ch0 and ch0:FindFirstChildOfClass("Humanoid")
+							if hm0 and hm0.Health > 0 then
+								hookFlyStatus()
+								local says0 = gameSaysFlying()
+								if says0 == false or (says0 == nil and hm0.FloorMaterial ~= Enum.Material.Air) then
+									hubFlew = false   -- (already on the ground)
+								else
+									landOff(hm0)
+								end
+							end
+						end
 						-- (what the fly part is doing, shown in the status line: lets us see why it isn't flying)
 						if not want then
 							SPTS.flyingNow, notSince = false, nil
-							SPTS.flyWhy = (not SPTS.psyBelowAt or os.clock() - SPTS.psyBelowAt >= 3) and "not meditating under 1M"
+							SPTS.flyWhy = (not unlocked) and ("flying unlocks after Main Quest #" .. SPTS.FLY_QUEST)
+								or (not (psyCase or alwaysCase)) and "flying isn't used for this training"
 								or (os.clock() < flyBlockedUntil and ("can't fly yet - tries again in " .. math.ceil((flyBlockedUntil - os.clock()) / 60) .. " min"))
 								or ((jf or 0) < 10e3 and ("Jump Force " .. (jf and SPTS.fmt(jf) or "unknown") .. " - flying needs 10K"))
 								or ("Psychic Power " .. (pp and SPTS.fmt(pp) or "unknown") .. " - flying needs 10K")
@@ -3243,7 +3863,8 @@ do
 						local w = dualWant
 						local char = player.Character
 						local hum = char and char:FindFirstChildOfClass("Humanoid")
-						if w and not SPTS.huntActive and hum and hum.Health > 0 and os.clock() >= (SPTS.chainReadyAt or 0) then
+						if w and not SPTS.huntActive and hum and hum.Health > 0 and os.clock() >= (SPTS.chainReadyAt or 0)
+							and os.clock() >= (SPTS.flyHoldUntil or 0) then
 							local pk = (w.partner == CHAIN_TOOL and "BT") or (w.partner == MED_TOOL and "PP") or nil
 							local keep = { [DUMB] = true }
 							if w.partner then keep[w.partner] = true end
@@ -3511,7 +4132,7 @@ do
 								local flat = Vector3.new(off.X, 0, off.Z)
 								if flat.Magnitude > LEASH and not SPTS.tpHeld() then   -- drifted too far: back on the spot
 									hrp.AssemblyLinearVelocity = Vector3.zero
-									hrp.CFrame = spotCF
+									SPTS.moveTo("Auto Train W/S leash", hrp, spotCF, false)
 									flat = Vector3.zero
 								end
 								local cam = workspace.CurrentCamera
@@ -3577,7 +4198,7 @@ do
 					atIdx, healing, belowAnchor, SPTS.belowMin = nil, false, nil, nil
 					runId = runId + 1
 					dualWant, wasDual = nil, false
-					if not on then FX.Status.set("equip", nil) SPTS.currentSpot, SPTS.belowMin = nil, nil return end
+					if not on then FX.Status.set("equip", nil) SPTS.currentSpot, SPTS.belowMin = nil, nil task.spawn(restoreRun) return end
 					local my = runId   -- (off + on quickly never leaves two loops running)
 					startWiggle(my)
 					startDumbbell(my)
@@ -4148,6 +4769,10 @@ do
 		questBaseline = true   -- quests that were already done when the hub started are not logged
 	end
 
+	-- QUEST ESTIMATE rows (the numbers come from the Stats part below: SPTS.questEstimateText, refreshed every second)
+	local questTimeRow = { type = "info", name = "Quest Time", icon = "⏳", noSave = true, desc = "Calculating..." }
+	local questPartsRow = { type = "info", name = "Quest Parts", icon = "📋", noSave = true, desc = "" }
+	SPTS.questRows = { time = questTimeRow, parts = questPartsRow }
 	local questEntries = {
 		{
 			-- TOGGLE "Auto Quest": trains your unfinished quests (uses Main Train + Auto Train for you)
@@ -4194,6 +4819,8 @@ do
 		},
 		workRow,
 		listRow,
+		questTimeRow,
+		questPartsRow,
 	}
 
 	------------------------------------------------------------------ TELEPORT page: go to any training spot
@@ -4228,7 +4855,7 @@ do
 				local hrp = char and char:FindFirstChild("HumanoidRootPart")
 				if not (cf and hrp) then error("no character to teleport yet") end   -- (shows "Failed" on the button)
 				hrp.AssemblyLinearVelocity = Vector3.zero
-				hrp.CFrame = cf
+				SPTS.moveTo("Teleport page", hrp, cf, true)
 				return true
 			end,
 		},
@@ -4673,24 +5300,192 @@ do
 		return total
 	end
 
-	local estSpeedRow = { type = "info", name = "Speed Now", icon = "⏱", noSave = true, desc = "Measuring..." }
-	local estResultRow = { type = "info", name = "Estimate", icon = "📅", noSave = true, desc = "Type a goal above." }
+	-- TICKS = seconds between two gains ("normal"): Fist 0.72, Psychic 1.52, Body Toughness 0.72 for push-ups but 1.25 in an area.
+	-- Movement Speed / Jump Force are left out of every time estimate (they have no areas and no tick here).
+	SPTS.TICK = { FS = 0.72, BTPUSH = 0.72, BT = 1.25, PP = 1.52 }
+	local EST_BYKEY = {}
+	for _, st in ipairs(EST_STATS) do EST_BYKEY[st.key] = st end
+	function SPTS.tickOf(key, value)
+		if key == "BT" then
+			local first = BT_SPOT["100 BT area"]
+			if first and value then
+				local ok, need = pcall(SPTS.spotNeed, "Body Toughness", first)
+				if ok and need and value < need then return SPTS.TICK.BTPUSH end   -- (under the first area: push-ups)
+			end
+			return SPTS.TICK.BT
+		end
+		return SPTS.TICK[key]
+	end
+	-- seconds to go from cur to goal when one tick gives  perUnit x the area's Give  (perUnit = your multiplier, times a bonus).
+	-- Walks through the areas: a better area opens at its "at" number and gives more. Second result = the first area jump on the way.
+	function SPTS.walkTime(key, cur, goal, perUnit)
+		local st = EST_BYKEY[key]
+		if not (st and st.areas and cur and goal and perUnit and perUnit > 0) then return nil end
+		if cur >= goal then return 0 end
+		local idx, v, total, firstJump, guard = areaIndex(st, cur), cur, 0, nil, 0
+		while v < goal and guard < 100 do
+			guard = guard + 1
+			local nextA = st.areas[idx + 1]
+			local segEnd = nextA and math.min(goal, nextA.at) or goal
+			total = total + (segEnd - v) / (perUnit * st.areas[idx].give) * SPTS.tickOf(key, v)
+			v = segEnd
+			if nextA and v >= nextA.at then
+				if not firstJump then firstJump = { at = nextA.at, t = total, x = nextA.give / st.areas[idx].give } end
+				idx = idx + 1
+			end
+		end
+		return total, firstJump
+	end
+	-- the gain of ONE tick for 1 point of (multiplier x Give): from your own measured speed (this stat first, else another stat,
+	-- each turned into "per tick" with its own tick time). Never measured yet = 1 (rough). Second result: true when it is rough.
+	function SPTS.tickBase(key)
+		local function from(k2, m2)
+			local st2 = EST_BYKEY[k2]
+			if not (st2 and st2.areas and m2 and m2.rate) then return nil end
+			local tk = SPTS.tickOf(k2, m2.value)
+			local d = giveAt(st2, m2.value) * (m2.mult or multOf(k2))
+			if not (tk and d > 0) then return nil end
+			return m2.rate * tk / d
+		end
+		local b1 = from(key, SPTS.statRate[key])
+		if b1 then return b1, false end
+		for k2, m2 in pairs(SPTS.statRate) do
+			b1 = from(k2, m2)
+			if b1 then return b1, false end
+		end
+		return 1, true
+	end
+	-- time for a real stat of yours (Fist / Body / Psychic only): seconds (or nil), and true when it is only a rough guess
+	function SPTS.estimateTick(key, cur, goal)
+		local base, rough = SPTS.tickBase(key)
+		local t = SPTS.walkTime(key, cur, goal, base * multOf(key))
+		return t, rough
+	end
+	local QUEST_KEY = { Fist = "FS", ["Body Toughness"] = "BT", Psychic = "PP" }
+	local QUEST_SHORT = { FS = "Fist", BT = "Body", PP = "Psychic" }
+	-- the current MAIN quest: every unfinished Fist / Body / Psychic part, one after another (Move / Jump / Defeat parts are not counted).
+	-- Only works while Auto Kill (Hunt) is off: Hunt stops the training.
+	function SPTS.questEstimate()
+		local he = SPTS.huntEntry
+		if he and he._get and he._get() then return { hunt = true } end
+		local list = SPTS._readQuests and SPTS._readQuests("Main")
+		if not list then return { noPanel = true } end
+		local out = { parts = {}, total = 0, rough = false, skipped = 0, unknown = false, no = SPTS.mainQuest and SPTS.mainQuest.No }
+		for _, q in ipairs(list) do
+			if not q.done then
+				local key = q.mode and QUEST_KEY[q.mode]
+				if key and q.cur and q.goal then
+					local t, rough = SPTS.estimateTick(key, q.cur, q.goal)
+					out.parts[#out.parts + 1] = { key = key, prog = q.prog, pct = q.pct or 0, t = t }
+					if t then out.total = out.total + t else out.unknown = true end
+					if rough then out.rough = true end
+				else
+					out.skipped = out.skipped + 1
+				end
+			end
+		end
+		return out
+	end
+	-- two texts: the summary line and the list of parts
+	function SPTS.questEstimateText()
+		local q = SPTS.questEstimate()
+		if q.hunt then
+			local t = "Turn Auto Kill (Hunt) off to see this - Hunt stops the training."
+			return t, t
+		end
+		if q.noPanel then return "Can't find the Main Quest panel.", "" end
+		local skip = (q.skipped > 0) and (("  ·  %d Move/Jump/Defeat part%s not counted"):format(q.skipped, q.skipped == 1 and "" or "s")) or ""
+		if #q.parts == 0 then
+			return "Nothing to train in the Main Quest right now." .. skip, ""
+		end
+		local parts = {}
+		for _, pt in ipairs(q.parts) do
+			parts[#parts + 1] = ("%s %s (%d%%) %s"):format(QUEST_SHORT[pt.key] or pt.key, pt.prog, math.floor(pt.pct * 100), pt.t and duration(pt.t) or "?")
+		end
+		local sum = ("Main Quest #%s  ·  about %s left%s%s%s"):format(tostring(q.no or "?"), duration(q.total),
+			q.unknown and " (some parts can't be worked out)" or "", q.rough and "  ·  rough: your speed isn't measured yet" or "", skip)
+		return sum, table.concat(parts, "  ·  ")
+	end
+
+	-- CALCULATE page: type a stat, your multiplier and a goal -> how long it takes (area jumps and ticks included).
+	-- A blank Current Stat / Multiplier uses your real one. It uses  gain per tick = multiplier x the area's Give  (no Presence / Rank bonus).
+	local CALC_STATS = { EST_STATS[1], EST_STATS[2], EST_STATS[3] }   -- Fist, Body, Psychic
+	local CALC_NAMES, CALC_BY = {}, {}
+	for i, st in ipairs(CALC_STATS) do CALC_NAMES[i] = st.name CALC_BY[st.name] = st end
+	estStat = CALC_STATS[1]
+	local calcCur, calcMult, calcGoal = nil, nil, nil
+	-- the multiplier choices: "Your real multiplier", then 1, 2, 4, 8 ... 1,048,576 (2^0 .. 2^20)
+	local MULT_REAL = "Your real multiplier"
+	local MULT_OPTIONS, MULT_BY = { MULT_REAL }, {}
+	for i = 0, 20 do
+		local n = 2 ^ i
+		local label = string.format("%d", n)
+		while true do   -- 1048576 -> 1,048,576
+			local fixed, hits = label:gsub("^(-?%d+)(%d%d%d)", "%1,%2")
+			label = fixed
+			if hits == 0 then break end
+		end
+		MULT_OPTIONS[#MULT_OPTIONS + 1] = label
+		MULT_BY[label] = n
+	end
+	local calcResult = { type = "info", name = "Calculate", icon = "🧮", noSave = true, desc = "Type your goal above." }
 	local estimateEntries = {
 		{
-			-- DROPDOWN "Stat"
-			type = "dropdown", name = "Estimate Stat", icon = "📈", options = EST_NAMES, default = estStat.name, width = 240,
-			desc = "Which stat to estimate. Train it for a minute so its speed can be measured.",
-			callback = function(opt) estStat = EST_BY[opt] or estStat end,
+			type = "dropdown", name = "Calculate Stat", icon = "📈", options = CALC_NAMES, default = estStat.name, width = 240,
+			desc = "Which stat to calculate (Movement Speed and Jump Force have no time estimate).",
+			callback = function(opt) estStat = CALC_BY[opt] or estStat end,
 		},
 		{
-			-- INPUT "Goal": 1Qa, 500B, 2.5e15 ...
+			type = "input", name = "Current Stat", icon = "📍", placeholder = "blank = your real stat", default = "",
+			desc = "The stat you have now (K, M, B, T, Qa ... or 1e15 work). Leave empty to use your real stat.",
+			callback = function(text) calcCur = SPTS.parse(text) end,
+		},
+		{
+			-- DROPDOWN "Multiplier": the game's multipliers double every time (1, 2, 4, 8 ... up to 1,048,576 = about 1M)
+			type = "dropdown", name = "Multiplier", icon = "✖", options = MULT_OPTIONS, default = MULT_REAL, width = 240,
+			desc = "Your multiplier for that stat (it doubles: 1, 2, 4, 8 ... up to 1M). Pick the first one to use your real multiplier.",
+			callback = function(opt) calcMult = MULT_BY[opt] end,
+		},
+		{
 			type = "input", name = "Goal", icon = "🎯", placeholder = "e.g. 1Qa or 500B", default = "",
 			desc = "The amount you want to reach (K, M, B, T, Qa, Qi, Sx, Sp, Oc, No, Dc or 1e15 all work).",
-			callback = function(text) estGoal = SPTS.parse(text) end,
+			callback = function(text) calcGoal = SPTS.parse(text) end,
 		},
-		estSpeedRow,
-		estResultRow,
+		calcResult,
 	}
+	local function calcRefresh()
+		if calcResult._desc then
+			local st = estStat
+			local cur = calcCur or sptsStat(st.key)
+			local mult = calcMult or multOf(st.key)
+			local t
+			if not cur then
+				t = "Type your current stat (or open the game's stats menu once so the hub can read it)."
+			elseif not calcGoal then
+				t = "Type the stat you want in Goal above."
+			elseif cur >= calcGoal then
+				t = "You already have " .. SPTS.fmt(calcGoal) .. "!"
+			else
+				local total, jump = SPTS.walkTime(st.key, cur, calcGoal, mult)
+				if not total then
+					t = "Can't calculate that."
+				else
+					local fin = os.date("*t", os.time() + math.floor(total))
+					t = ("%s -> %s at x%s: ~%s (around %02d:%02d)"):format(SPTS.fmt(cur), SPTS.fmt(calcGoal), SPTS.fmt(mult), duration(total), fin.hour, fin.min)
+					if jump then t = t .. ("  ·  next area at %s in %s, then x%s faster"):format(SPTS.fmt(jump.at), duration(jump.t), SPTS.fmt(jump.x)) end
+					t = t .. ("  ·  tick %s"):format(st.key == "BT" and "0.72 s push-ups / 1.25 s areas" or (SPTS.TICK[st.key] .. " s"))
+				end
+			end
+			if calcResult._desc.Text ~= t then calcResult._desc.Text = t end
+		end
+		-- the Quest page (Main > Quest): the estimate of the current Main Quest
+		local qr = SPTS.questRows
+		if qr and qr.time._desc then
+			local s1, s2 = SPTS.questEstimateText()
+			if qr.time._desc.Text ~= s1 then qr.time._desc.Text = s1 end
+			if qr.parts._desc and qr.parts._desc.Text ~= s2 then qr.parts._desc.Text = s2 end
+		end
+	end
 
 	task.spawn(function()
 		while alive do
@@ -4705,55 +5500,13 @@ do
 						while #h > 2 and now - h[1][1] > 90 do table.remove(h, 1) end
 					end
 				end
-				if not (estSpeedRow._desc and estResultRow._desc) then return end
-				for _, s2 in ipairs(EST_STATS) do   -- remember every stat that is gaining right now
+				for _, s2 in ipairs(EST_STATS) do   -- remember every stat that is gaining right now (Auto Quest + the estimates use it)
 					local r2 = speedOf(s2.key)
 					local v2 = sptsStat(s2.key)
-					if r2 and r2 > 0 and v2 then SPTS.statRate[s2.key] = { rate = r2, value = v2 } end
+					if r2 and r2 > 0 and v2 then SPTS.statRate[s2.key] = { rate = r2, value = v2, mult = multOf(s2.key) } end
 				end
-				local st = estStat
-				local cur = sptsStat(st.key)
-				local rate, span = speedOf(st.key)
-				local t1, t2
-				if not cur then
-					t1, t2 = "Can't read your " .. st.name .. " yet.", "Open the game's stats menu once."
-				elseif not rate then
-					t1, t2 = "Measuring your speed... (" .. st.name .. " " .. SPTS.fmt(cur) .. ")", "Give it about 10 seconds."
-				else
-					t1 = ("%s %s  ·  +%s / sec  ·  +%s / min  (measured over %ds)"):format(st.name, SPTS.fmt(cur), SPTS.fmt(rate), SPTS.fmt(rate * 60), math.floor(span))
-					if not estGoal then
-						t2 = "Type a goal above."
-					elseif cur >= estGoal then
-						t2 = "You already have " .. SPTS.fmt(estGoal) .. "!"
-					elseif rate <= 0 then
-						t2 = "You aren't gaining " .. st.name .. " right now - train it and the estimate appears."
-					elseif not st.areas then
-						t2 = ("%s reached in about %s (at today's speed)"):format(SPTS.fmt(estGoal), duration((estGoal - cur) / rate))
-					else
-						-- walk through the areas: each one is faster by its Give compared to the area you're in now
-						local idx = areaIndex(st, cur)
-						local base = rate / st.areas[idx].give
-						local v, total, firstJump = cur, 0, nil
-						while v < estGoal do
-							local nextA = st.areas[idx + 1]
-							local segEnd = nextA and math.min(estGoal, nextA.at) or estGoal
-							total = total + (segEnd - v) / (base * st.areas[idx].give)
-							v = segEnd
-							if nextA and v >= nextA.at then
-								if not firstJump then firstJump = { at = nextA.at, t = total, x = nextA.give / st.areas[idx].give } end
-								idx = idx + 1
-							end
-						end
-						local finish = os.date("*t", os.time() + math.floor(total))
-						t2 = ("Goal %s in ~%s (around %02d:%02d)"):format(SPTS.fmt(estGoal), duration(total), finish.hour, finish.min)
-						if firstJump then
-							t2 = t2 .. ("  ·  next area at %s in %s, then x%s faster"):format(SPTS.fmt(firstJump.at), duration(firstJump.t), SPTS.fmt(firstJump.x))
-						end
-					end
-				end
-				if estSpeedRow._desc.Text ~= t1 then estSpeedRow._desc.Text = t1 end
-				if estResultRow._desc.Text ~= t2 then estResultRow._desc.Text = t2 end
 			end)
+			pcall(calcRefresh)
 			task.wait(1)
 		end
 	end)
@@ -4777,7 +5530,7 @@ do
 	}
 	TAB_SCRIPTS.Stats = { pages = {
 		{ name = "Buy", entries = buyEntries },
-		{ name = "Estimate", entries = estimateEntries },
+		{ name = "Calculate", entries = estimateEntries },
 	} }
 
 	task.spawn(function()
@@ -4887,6 +5640,12 @@ do
 		if UNDER[t.name] and t.cf then t.cf, t.under = t.cf - Vector3.new(0, UNDER_DEPTH, 0), true end
 	end
 	local target = TARGETS[1]
+	-- the minimums the hub itself uses (shown in the SPTS Wiki > NPC pop-up): name -> { bt, fs }
+	SPTS.huntNeeds = {}
+	for _, t in ipairs(TARGETS) do
+		if t.needs then SPTS.huntNeeds[t.name] = { bt = NEED_BT, fs = NEED_FS }
+		elseif t.needBT then SPTS.huntNeeds[t.name] = { bt = t.needBT, fs = t.needFS or 0 } end
+	end
 
 	-- MODES: one target, "Multiple" (your Priority 1-5 list) or "ALL" (every NPC, weakest first = the game's own set order)
 	--   Multiple / ALL: when the target is cleared, its respawn timer starts and the hub goes to the NEXT target that is ready
@@ -5335,6 +6094,7 @@ do
 				if target.under then
 					if off.Magnitude > 2 and not SPTS.tpHeld() then
 						hrp.AssemblyLinearVelocity = Vector3.zero
+						SPTS.logTp("Hunt under map", hrp, CFrame.new(target.cf.Position) * (hrp.CFrame - hrp.CFrame.Position))
 						hrp.CFrame = CFrame.new(target.cf.Position) * (hrp.CFrame - hrp.CFrame.Position)
 					end
 				elseif off.Magnitude < 3 and os.clock() < (SPTS.huntWalkUntil or 0) then
@@ -5450,7 +6210,7 @@ do
 							if back.Magnitude < 0.01 then back = Vector3.new(0, 0, 1) end
 							local start = spot.Position + back.Unit * (5 + math.random() * 4)
 							hrp.AssemblyLinearVelocity = Vector3.zero
-							hrp.CFrame = CFrame.lookAt(start, Vector3.new(spot.Position.X, start.Y, spot.Position.Z))
+							SPTS.moveTo("Hunt to target", hrp, CFrame.lookAt(start, Vector3.new(spot.Position.X, start.Y, spot.Position.Z)), false)
 							hum:MoveTo(spot.Position)
 							SPTS.huntWalkUntil = os.clock() + 3   -- (max 3 s of walking, then it fights anyway)
 							cache, hits, lastHp, arrivedAt = nil, {}, nil, os.clock()
@@ -5607,7 +6367,7 @@ do
 		end,
 	}
 	-- (the packs code sits in its own do-block so its locals don't count towards Luau's 200-local limit; these are shared)
-	local shards, hideScreens, packRow, amountRow, packToggle
+	local shards, hideScreens, packRow, amountRow, packToggle, openOnceRow
 	do
 	-------------------------------------------------- AUTO OPEN PACKS (Mystery Merchant at the Shard Collector)
 	-- One open = RemoteEvent:FireServer({ "Craft_Request", { craftID = "<pack number>", MultipleRoll = 1 / 3 / 9, Type = "Set" } })
@@ -5758,6 +6518,20 @@ do
 			end)
 		end,
 	}
+	openOnceRow = {
+		-- BUTTON "Open Pack": opens the picked pack ONE time (the Auto Open Packs toggle keeps opening)
+		type = "button", name = "Open Pack", icon = GAME_ICONS.money, btnText = "Open", noSave = true,
+		desc = "Opens the picked pack (and the Open amount) one time only. Needs enough shards.",
+		run = function()
+			if shards == nil and tonumber(SPTS.shopShards) then shards = tonumber(SPTS.shopShards) end
+			local need = pickPack.cost * pickAmount
+			-- (same rule as Auto Open Packs: shards unknown = nothing is sent - an open without the money looks bad to the server)
+			if shards == nil then error("shards not known yet (they show after your next kill)") end
+			if shards < need then error(("not enough shards (%s / %s)"):format(SPTS.fmt(shards), SPTS.fmt(need))) end
+			if not openPack(pickPack, pickAmount) then error("couldn't find the game's RemoteEvent") end
+			return true
+		end,
+	}
 	-- the Pack row shows your shards live
 	task.spawn(function()
 		while alive do
@@ -5872,12 +6646,11 @@ do
 				end)
 				return
 			end
-			SPTS.pullEnemies = v == true and not SPTS.newServer()
+			SPTS.pullEnemies = v == true
 		end,
 	}
 	SPTS.pullRow = pullRow
-	-- NO PULL ON v1.17+ SERVERS: the row is hidden and Pull is switched off (it's the main ban suspect on the new servers).
-	-- On older servers (1.16, 1.15 ...) the row is there as before.
+	-- (Pull enemies is shown and works on every server version now. SPTS.newServer is still used by other code.)
 	SPTS.huntEntry = entry   -- (for the v1.17 failsafe in Auto Kill)
 	SPTS.newServer = function()
 		local v = SPTS.serverVersion and SPTS.serverVersion()
@@ -5885,17 +6658,6 @@ do
 		a, b = tonumber(a), tonumber(b)
 		return a ~= nil and (a > 1 or (a == 1 and b >= 17))
 	end
-	task.spawn(function()
-		while alive do
-			pcall(function()
-				local isNew = SPTS.newServer()
-				if isNew then SPTS.pullEnemies = false end
-				local row = pullRow._row
-				if row and row.Visible == isNew then row.Visible = not isNew end
-			end)
-			task.wait(3)
-		end
-	end)
 	local respawnRow = {
 		type = "slider", name = "Respawn Wait", icon = "⏳", min = 15, max = 300, default = RESPAWN, step = 5, suffix = " s",
 		desc = "After clearing a target, trains this long before going back to it (15 s to 5 minutes).",
@@ -6029,7 +6791,7 @@ do
 		end
 	end)
 
-	local collClaimRow   -- (the Collectibles code below sits in its own do-block, like the packs)
+	local collClaimRow, equipBestRow   -- (the Collectibles code below sits in its own do-block, like the packs)
 	do
 	-------------------------------------------------- COLLECTIBLES page: owned / total, read from the game's Collection + Hunt Index screens
 	-- PlayerGui.ScreenGui.MenuFrame.CollectionFrame.Container_SF.<Wing|Aura|Armor>_Frame.Container.<n>: owned = its "?" (Hide_Img) is hidden
@@ -6093,6 +6855,9 @@ do
 
 	-------------------------------------------------- AUTO CLAIM COLLECTION + HUNT INDEX (Collectibles page)
 	--   Collection item : RemoteEvent:FireServer({ "Claim_Collection_Reward", "<itemID>" })  e.g. "Body2"
+	--                     Items that come in versions (wings: Wing4_1, Wing4_2 ...) need the version you own as a 2nd value:
+	--                     { "Claim_Collection_Reward", "Wing4", "Wing4_2" } (seen in a remote capture). The game answers with
+	--                     "Collection_Claimed_Handler" { itemID = "Wing4" }. The hub tries the version you own first, then the others.
 	--   Hunt Index set  : RemoteEvent:FireServer({ "Claim_SetItem_Reward", <set number> })    e.g. 2 = Gangster
 	-- A Collection tile can be claimed when its ClaimBtn shows. The tiles are only numbered, so the item ID is found by the
 	-- tile's name in the game's ReplicatedStorage.Modules.ItemConfig (Items[itemID].Name).
@@ -6100,6 +6865,7 @@ do
 	local SET_ID = { Bully = 1, Gangster = 2, Crusher = 3, Scarface = 4, ["The Bolt"] = 5, Primal = 6, Rogue = 7, Slayer = 8, Champion = 9, Overlord = 10 }
 	local collClaimOn = true
 	local collTried = {}
+	local collWarned, collWarnedName = false, {}   -- (each "can't see / can't find" line is written once)
 	-- the game's own unlock data: { ItemIndex = { Head6 = true ... }, SetItemLog = { ["6"] = true ... } } (nil if it can't be read)
 	function SPTS.unlocks()
 		local d
@@ -6122,13 +6888,97 @@ do
 			local cfg = mod and require(mod)
 			for id, it in pairs((cfg and cfg.Items) or {}) do
 				if type(it) == "table" and type(it.Name) == "string" then
-					map[(it.Name:gsub("^%s+", ""):gsub("%s+$", "")):lower()] = id
+					map[(it.Name:gsub("^%s+", ""):gsub("%s+$", "")):lower()] = tostring(id):match("^(.-)_%d+$") or id   -- (Wing4_2 -> Wing4)
 				end
 			end
 		end)
 		if next(map) then nameToId = map end
 		return map
 	end
+	local itemsCache
+	local function itemsTable()
+		if itemsCache then return itemsCache end
+		pcall(function()
+			local mod = game:GetService("ReplicatedStorage"):FindFirstChild("ItemConfig", true)
+			local cfg = mod and require(mod)
+			if cfg and type(cfg.Items) == "table" then itemsCache = cfg.Items end
+		end)
+		return itemsCache or {}
+	end
+	-- the versions of an item in the game's data: "Wing4" -> { "Wing4_1", "Wing4_2", ... } (empty = it has no versions)
+	local variantCache = {}
+	local function variantsOf(base)
+		if variantCache[base] then return variantCache[base] end
+		local pat = "^" .. base:gsub("%p", "%%%0") .. "_(%d+)$"
+		local list = {}
+		for id in pairs(itemsTable()) do
+			local n = tostring(id):match(pat)
+			if n then list[#list + 1] = { id = tostring(id), n = tonumber(n) } end
+		end
+		table.sort(list, function(x, y) return x.n < y.n end)
+		local ids = {}
+		for i, e in ipairs(list) do ids[i] = e.id end
+		if next(itemsTable()) then variantCache[base] = ids end
+		return ids
+	end
+	-- every item ID the game's own data of you mentions (inventory, equipped ...): { ["Wing4_2"] = true, ... } (empty if it can't be read)
+	local function ownedSet()
+		local out = {}
+		local d
+		pcall(function()
+			local g = getrenv and getrenv()._G
+			d = g and g.ClientPlrData
+		end)
+		if not d then pcall(function() d = _G.ClientPlrData end) end
+		if type(d) ~= "table" then return out end
+		local function scan(t, depth)
+			if depth > 4 then return end
+			local idf = t.itemID or t.ItemID
+			if type(idf) == "string" then out[idf] = true end
+			for k, v in pairs(t) do
+				if type(k) == "string" and k:match("^%a+%d+_%d+$") and v then out[k] = true end
+				if type(v) == "table" then scan(v, depth + 1)
+				elseif type(v) == "string" and v:match("^%a+%d+_%d+$") then out[v] = true end
+			end
+		end
+		pcall(scan, d, 0)
+		return out
+	end
+	-- one try per check (every 5 s): the version you own first, then the others, lowest number first; after all of them it waits a minute
+	local collState, collNames = {}, {}   -- base ID -> { i = next try, pauseUntil, last = the version sent last }
+	local function tryClaimItem(remote, base, nm)
+		local st = collState[base]
+		if not st then st = { i = 1, pauseUntil = 0 } collState[base] = st end
+		if os.clock() < st.pauseUntil then return end
+		collNames[base] = nm
+		local list = variantsOf(base)
+		if #list == 0 then   -- no versions: the ID alone (armor ...)
+			st.pauseUntil, st.last = os.clock() + 30, base
+			pcall(function() remote:FireServer({ "Claim_Collection_Reward", base }) end)
+			return
+		end
+		local own, order, seen = ownedSet(), {}, {}
+		for _, v in ipairs(list) do if own[v] then order[#order + 1] = v seen[v] = true end end
+		for _, v in ipairs(list) do if not seen[v] then order[#order + 1] = v end end
+		if st.i > #order then st.i, st.pauseUntil = 1, os.clock() + 60 return end
+		local v = order[st.i]
+		st.i = st.i + 1
+		st.last = v
+		pcall(function() remote:FireServer({ "Claim_Collection_Reward", base, v }) end)
+	end
+	task.spawn(function()   -- the game's answer: the reward was claimed
+		local rem = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent") or game:GetService("ReplicatedStorage"):WaitForChild("RemoteEvent", 30)
+		if not rem then return end
+		connect(rem.OnClientEvent, function(d)
+			if type(d) == "table" and d[1] == "Collection_Claimed_Handler" and type(d[2]) == "table" and d[2].itemID then
+				local base = tostring(d[2].itemID)
+				local st = collState[base]
+				SPTS.log("quest", ("Claimed collection reward: %s%s"):format(collNames[base] or base,
+					(st and st.last and st.last ~= base) and (" (" .. st.last .. ")") or ""))
+				collState[base] = nil
+			end
+		end)
+	end)
 	local function claimCollections()
 		local RS = game:GetService("ReplicatedStorage")
 		local remote = RS:FindFirstChild("RemoteEvent")
@@ -6137,6 +6987,10 @@ do
 		-- Collection tiles
 		local coll = sg:FindFirstChild("CollectionFrame", true)
 		local sf = coll and coll:FindFirstChild("Container_SF")
+		if not sf and not collWarned then
+			collWarned = true
+			SPTS.log("info", "Auto Claim Collection can't see the Collection screen yet - open the game's MENU > Collection once.")
+		end
 		if sf then
 			local ids = itemIds()
 			for _, catF in ipairs(sf:GetChildren()) do
@@ -6147,12 +7001,12 @@ do
 					if btn and btn:IsA("GuiObject") and btn.Visible and nameL then
 						local nm = (nameL.Text:gsub("^%s+", ""):gsub("%s+$", ""))
 						local id = ids[nm:lower()]
-						if id and os.clock() - (collTried[id] or -999) > 30 then
-							local firstTry = collTried[id] == nil
-							collTried[id] = os.clock()
-							pcall(function() remote:FireServer({ "Claim_Collection_Reward", id }) end)
-							if firstTry then SPTS.log("quest", "Claimed collection reward: " .. nm) end   -- (retries every 30 s stay quiet)
+						if id then
+							tryClaimItem(remote, id, nm)
 							task.wait(0.4)
+						elseif not collWarnedName[nm] then
+							collWarnedName[nm] = true
+							SPTS.log("info", "Auto Claim Collection: couldn't find the item ID of \"" .. nm .. "\"")
 						end
 					end
 				end
@@ -6213,6 +7067,27 @@ do
 			task.wait(5)
 		end
 	end)
+	-- TOGGLE "Auto Equip Best": presses the Inventory's "Equip Best" now and then every 5 minutes
+	--   RemoteEvent:FireServer({ "InvRequest", "EquipBestEquipment_Request" })  -> the game answers "Inv_Handler" "EquipmentUpdated"
+	local EQUIP_EVERY = 300
+	local equipRun = 0
+	equipBestRow = {
+		type = "toggle", name = "Auto Equip Best", icon = "🛡", default = false,
+		desc = "Presses Equip Best in your Inventory (wings, armor, presence) now, and again every 5 minutes.",
+		callback = function(v)
+			equipRun = equipRun + 1
+			if not (v == true and SPTS.SPECIAL) then return end   -- (Shop tab = Special only)
+			local my = equipRun
+			task.spawn(function()
+				while alive and equipRun == my do
+					local rem = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
+					if rem then pcall(function() rem:FireServer({ "InvRequest", "EquipBestEquipment_Request" }) end) end
+					local t0 = os.clock()
+					while alive and equipRun == my and os.clock() - t0 < EQUIP_EVERY do task.wait(1) end
+				end
+			end)
+		end,
+	}
 
 	end   -- (collectibles)
 	SPTS.ui = SPTS.ui or {}
@@ -6229,8 +7104,8 @@ do
 		{ name = "Kill", entries = { targetRow, prioRows[1], prioRows[2], prioRows[3], prioRows[4], prioRows[5], entry, pullRow, respawnRow, fearRow, killInfo, allInfo } },
 	} }
 	-- Trade + Collectibles live in the Shop tab now (built below)
-	SPTS._shopTrade = { packRow, amountRow, packToggle, hideRow, tradeInfo }
-	SPTS._shopColl = { collClaimRow }   -- (the old text rows are replaced by the picture cards in the Shop tab)
+	SPTS._shopTrade = { packRow, amountRow, packToggle, openOnceRow, hideRow, tradeInfo }
+	SPTS._shopColl = { collClaimRow, equipBestRow }   -- (the old text rows are replaced by the picture cards in the Shop tab)
 end
 -- SHOP tab: Exclusive (the game's gem shop, paid with Shards), Trade (Auto Open Packs) and Collectibles (moved here from Hunt).
 --   Shop items : ReplicatedStorage.Modules.ItemConfig.Items with ShopExclusive = true (price = ShardPrice), order from ItemShopConfig
@@ -7059,7 +7934,6 @@ do
 	-- leg weights: what the wiki says (the hub's own numbers don't match these yet)
 	local LEG_WIKI = { ["100 LB"] = { "x2", "100 MS / about 9K JF" }, ["1 TON"] = { "x5", "4.5K MS / about 207.5K JF" },
 		["10 TON"] = { "x10", "565.8K MS / about 2M JF" }, ["100 TON"] = { "x20", "4.67M MS / about 12M JF" } }
-	local CHAIN_TIP = "Holding the dumbbell too? Put the chain on FIRST, then the dumbbell - the other way round the chain gives no boost (tested with the hub)."
 	-- the guide card at the top of the Training Spots page (one per filter)
 	local function bullets(t, list, col) for _, x in ipairs(list) do t[#t + 1] = { "  • " .. x, col } end return t end
 	local GUIDE = { Training = {
@@ -7106,11 +7980,10 @@ do
 				{ "No areas: Wear the best leg weight you can - it multiplies both.", K.GREEN },
 				{ "AFK (hub): Movement Speed uses the treadmill, Jump Power the trampoline.", C.sub }) },
 		Weights = { cat = "Guide", title = "Weights, dumbbells and chains", sub = "Guide - press to read", subColor = GOLD, image = GAME_ICONS.dumbbell,
-			lines = "What each one trains", extra = "Chain first, then the dumbbell",
+			lines = "What each one trains", extra = "Leg weights, dumbbells and chains",
 			details = D({ "Leg weights: Multiply Movement Speed and Jump Force training.", WHITE },
 				{ "Dumbbells (Fist Weight): Train Fist Strength anywhere. Each one is about 20x the one before.", WHITE },
-				{ "Body Chains: You go through every Body Toughness area again, each much stronger.", WHITE },
-				{ "Together: " .. CHAIN_TIP, GOLD }) },
+				{ "Body Chains: You go through every Body Toughness area again, each much stronger.", WHITE }) },
 	} }
 
 	---------------------------------------------------------------- the entries (built once, the first time a page opens)
@@ -7122,7 +7995,7 @@ do
 	end
 	local function build()
 		local d, items = data(), (K.items and K.items()) or {}
-		local out = { Training = {}, Items = {}, Quests = {}, Skills = {}, Packs = {}, Hunt = {}, Ranks = {} }
+		local out = { Training = {}, Items = {}, Quests = {}, Skills = {}, Packs = {}, Hunt = {}, NPC = {}, Ranks = {} }
 		local function itemName(id) local it = items[id] return it and (it.DisplayName or it.Name) or tostring(id) end
 
 		-- TRAINING SPOTS: the hub's spots (names + where it opens) + the game's gain ("Give") of each area
@@ -7185,7 +8058,6 @@ do
 							if ct[sp.name] then det[#det + 1] = { "  • " .. ((SPOT_INFO.Body[j] or {}).name or sp.name) .. " - " .. fmt(ct[sp.name]) .. " BT", K.GREEN } end
 						end
 					end
-					det[#det + 1] = { "Tip: " .. CHAIN_TIP, GOLD }
 					det[#det + 1] = { "AFK: With a chain, about 2.1x an area's number was already safe (from the wiki).", C.sub }
 					return det
 				end)() })
@@ -7198,8 +8070,7 @@ do
 				details = D({ "What it is: A dumbbell you lift to train Fist Strength. It works anywhere - no area needed.", WHITE },
 					{ ("Gain: +%s FS a lift"):format(fmt(w.Give or 0)), K.GREEN },
 					{ ("Needs: %s FS (and the dumbbell tool, Main Quest #24)"):format(fmt(w.Req and w.Req.FistStrength or 0)), C.sub },
-					{ "How it works: Each weight is about 20x the one before (from the wiki).", WHITE },
-					{ "Tip: " .. CHAIN_TIP, GOLD }) })
+					{ "How it works: Each weight is about 20x the one before (from the wiki).", WHITE }) })
 		end
 		for _, w in ipairs(SPTS.LEGS or {}) do
 			local need = {}
@@ -7367,6 +8238,73 @@ do
 				image = head and tostring(head.Image or "") or nil, rarity = head and head.Rarity, pics = pics,
 				details = D({ ("Tier %d"):format(s), WHITE }, { "Where: " .. tostring(area and area.Name or "?"), BLUE },
 					{ "Set bonus (all 5 items): " .. (K.statText and K.statText(set.SetBonus) or ""), K.GREEN }, { "Drops:", WHITE }) })
+		end
+
+		-- NPC: every enemy of the game. Names, tiers, areas, the drops and the set bonus come from the game's Hunt data; the
+		-- recommended stats and the shard / armor rates come from the board above each spawn (Workspace.MonsterSpawns).
+		do
+			local boards = {}
+			local folder = workspace:FindFirstChild("MonsterSpawns")
+			for _, spawnF in ipairs(folder and folder:GetChildren() or {}) do
+				local gui = spawnF:FindFirstChild("DropRate_BBGUI", true)
+				if gui then
+					local function txt(n)
+						local l = gui:FindFirstChild(n, true)
+						if l and (l:IsA("TextLabel") or l:IsA("TextButton")) then return (l.Text:gsub("<[^>]->", "")) end
+						return ""
+					end
+					local nm = txt("Name_Txt")
+					if nm ~= "" then
+						boards[nm:lower()] = {
+							name = nm, tier = tonumber(txt("Tier_Txt"):match("(%d+)")), req = SPTS.parse(txt("Req_Txt"):match(":%s*([%d%.]+%a*)")),
+							shard = txt("Shard"):match("([%d%.]+%%)"), armor = txt("Armor"):match("([%d%.]+%%)"),
+						}
+					end
+				end
+			end
+			local HUB_NPC = { Bully = true, Gangster = true, Crusher = true, Scarface = true, ["The Bolt"] = true, Primal = true,
+				Rogue = true, Slayer = true, Champion = true, Overlord = true }
+			local used = {}
+			local function npcEntry(name, tier, areaName, set, s)
+				local board = boards[name:lower()]
+				used[name:lower()] = true
+				local needs = SPTS.huntNeeds and SPTS.huntNeeds[name]
+				local rec = board and board.req and (fmt(board.req) .. " TP") or nil
+				local pics = {}
+				for _, id in ipairs(set and set.SetItems or {}) do
+					local it = items[id] or {}
+					pics[#pics + 1] = { image = tostring(it.Image or ""), text = itemName(id), rarity = it.Rarity }
+				end
+				local det = D(
+					{ "Where: " .. (areaName or "unknown"), BLUE },
+					{ "Tier: " .. tostring(tier or "?"), WHITE },
+					{ "Recommended stats: " .. (rec and (rec .. " (your Fist Strength + Body Toughness added together)")
+						or "not loaded yet - go near it once so the game shows it"), K.GREEN },
+					{ needs and ("Hub minimum: %s Body Toughness + %s Fist Strength (Auto Kill waits until you have both)"):format(fmt(needs.bt), fmt(needs.fs)) or "", C.sub },
+					{ board and board.shard and ("Shard drop: " .. board.shard .. " (the sign above it)") or "", GOLD },
+					{ board and board.armor and ("Armor drop: " .. board.armor .. " per kill (the sign above it)") or "", GOLD },
+					{ set and next(set.SetBonus or {}) and ("Set bonus (all 5 items): " .. K.statText(set.SetBonus)) or "", K.GREEN },
+					{ "Tip: Fighting uses Fist Strength + Body Toughness only - Psychic, Speed and Jump don't help (the hub's notes).", C.sub },
+					{ "Tip: Body Toughness blocks punches. In fights, 10x the other side's Body Toughness in Fist Strength can kill in one hit (wiki).", C.sub },
+					{ "Tip: Gang enemies drop one armor piece of their set: 10% a kill, 20% with the x2 Armor Drop Chance gamepass (wiki).", C.sub },
+					{ HUB_NPC[name] and ("Tip: Hunt tab > Auto Kill > Target > " .. name .. " hunts it. If you die there, it won't go back until your Fist + Body grew 50%.") or "", C.sub },
+					{ "Drops:", WHITE })
+				local head = s and items["Head" .. s]
+				add(out.NPC, { cat = "NPC", title = name, sub = ("Tier %s · %s"):format(tostring(tier or "?"), areaName or "unknown area"), subColor = BLUE,
+					lines = "Recommended: " .. (rec or "not loaded yet"),
+					extra = ("Shard %s · Armor %s"):format(board and board.shard or "?", board and board.armor or "?"),
+					image = head and tostring(head.Image or "") or nil, rarity = head and head.Rarity, pics = pics, details = det,
+					n = tonumber(tier) or 99, tags = name .. " " .. (areaName or "") .. " enemy monster npc" })
+			end
+			for _, s in ipairs(num(d.Set_INFO)) do
+				local set = get(d.Set_INFO, s)
+				local area = get(d.NPC_Area_INFO, s)
+				npcEntry(tostring(set.Name), s, area and area.Name or nil, set, s)
+			end
+			for _, bd in pairs(boards) do   -- (any enemy the game has a board for but no Hunt set)
+				if not used[bd.name:lower()] then npcEntry(bd.name, bd.tier, nil, nil, nil) end
+			end
+			table.sort(out.NPC, function(x, y) if x.n ~= y.n then return x.n < y.n end return x.title < y.title end)
 		end
 
 		-- RANKS (from the wiki - the game's data doesn't have them)
@@ -7663,7 +8601,7 @@ do
 				local hrp = char and char:FindFirstChild("HumanoidRootPart")
 				if not hrp then return end
 				hrp.AssemblyLinearVelocity = Vector3.zero
-				hrp.CFrame = e.cf
+				SPTS.moveTo("Wiki Teleport There", hrp, e.cf, true)
 				tp.Text = "Teleported!"
 				task.delay(1.5, function() if tp.Parent then tp.Text = "Teleport There" end end)
 			end)
@@ -7807,7 +8745,7 @@ do
 					local list = {}
 					if key == "Search" then
 						if #q >= 2 then
-							for _, k in ipairs({ "Items", "Training", "Quests", "Skills", "Packs", "Hunt", "Ranks" }) do
+							for _, k in ipairs({ "Items", "Training", "Quests", "Skills", "Packs", "Hunt", "NPC", "Ranks" }) do
 								for _, e in ipairs(all()[k]) do if e.find:find(q, 1, true) then list[#list + 1] = e end end
 							end
 						end
@@ -7856,6 +8794,7 @@ do
 		{ name = "Skills", entries = { page("Skills", "Skills", { "All", "Skills", "Tools", "Settings" }) } },
 		{ name = "Packs", entries = { page("Packs", "Packs") } },
 		{ name = "Hunt", entries = { page("Hunt", "Hunt") } },
+		{ name = "NPC", entries = { page("NPCs", "NPC") } },
 		{ name = "Ranks", entries = { page("Ranks", "Ranks") } },
 	} }
 end
@@ -7944,7 +8883,7 @@ do
 				local mine = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 				if not (their and mine) then error("player not found (left, or still loading)") end   -- (shows "Failed")
 				mine.AssemblyLinearVelocity = Vector3.zero
-				mine.CFrame = their.CFrame * CFrame.new(0, 0, 4)
+				SPTS.moveTo("Teleport to Player", mine, their.CFrame * CFrame.new(0, 0, 4), true)
 				return true
 			end,
 		},
@@ -8045,11 +8984,6 @@ local function tweenX(obj, props, t, style, dir)
 	return tw_
 end
 
--- HOP UNTIL BELOW v1.17 in the Hunt tab (Kill page) for normal users (Special users have it in Settings -> Servers)
-if not SPTS.SPECIAL and SPTS.huntVerEntry and TAB_SCRIPTS.Hunt and TAB_SCRIPTS.Hunt.pages and TAB_SCRIPTS.Hunt.pages[1] then
-	table.insert(TAB_SCRIPTS.Hunt.pages[1].entries, SPTS.huntVerEntry)
-end
-
 -- PLAYERS -> a page of the Hunt tab (Special users + Hunt key users)
 if TAB_SCRIPTS.Hunt and TAB_SCRIPTS.Hunt.pages and TAB_SCRIPTS.Players then
 	table.insert(TAB_SCRIPTS.Hunt.pages, { name = "Players", entries = TAB_SCRIPTS.Players })
@@ -8143,7 +9077,7 @@ if SPTS.SPECIAL and TAB_SCRIPTS.Hunt and TAB_SCRIPTS.Hunt.pages then
 						setActing("sac", true)
 						local back = thrp.CFrame * CFrame.new(0, 0, 6)
 						hrp.AssemblyLinearVelocity = Vector3.zero
-						hrp.CFrame = CFrame.lookAt(back.Position, Vector3.new(thrp.Position.X, back.Position.Y, thrp.Position.Z))
+						SPTS.moveTo("Sacrifice", hrp, CFrame.lookAt(back.Position, Vector3.new(thrp.Position.X, back.Position.Y, thrp.Position.Z)), false)
 						task.wait(0.3)
 						sphere(thrp.Position)
 						SPTS.log("hunt", "Sacrifice: attacked " .. t.Name .. " - waiting to get killed")
@@ -10311,9 +11245,9 @@ do
 			-- status key -> { card title, glyph }
 			local META = {
 				lift = { "Auto Lift", "💪" }, sell = { "Auto Sell", "💰" }, sellfull = { "Auto Sell", "💰" },
-				rejoin = { "Auto Rejoin", "🔄" }, reborn = { "Auto Reborn", "♻" }, sellon = { "Auto Enable Sell", "🔛" }, weight = { "Auto Buy Weight", "🏋" }, equip = { "Auto Train", "🏋" }, quest = { "Auto Quest", "📜" }, hunt = { "Auto Kill", "👊" }, packs = { "Auto Open Packs", "🛍" }, buy = { "Auto Buy Multipliers", "🛒" }, hop = { "Auto Server Hop", "🔀" },
+				rejoin = { "Auto Rejoin", "🔄" }, reborn = { "Auto Reborn", "♻" }, sellon = { "Auto Enable Sell", "🔛" }, weight = { "Auto Buy Weight", "🏋" }, equip = { "Auto Train", "🏋" }, quest = { "Auto Quest", "📜" }, hunt = { "Auto Kill", "👊" }, packs = { "Auto Open Packs", "🛍" }, buy = { "Auto Buy Multipliers", "🛒" }, hop = { "Auto Server Hop", "🔀" }, hopver = { "Hop until below v1.17", "🔎" },
 				dna = { "Auto Buy DNA", "🧬" }, alter = { "Auto Body Alter", "🔁" }, sweight = { "Smart Weight", "🧠" }, sdna = { "Smart DNA", "🧬" },
-				kill = { "Auto Kill", "☠" }, tp = { "Teleport", "🚀" }, hopver = { "Hop until not v1.17", "🔎" }, webhook = { "Webhook Logger", "📡" },
+				kill = { "Auto Kill", "☠" }, tp = { "Teleport", "🚀" }, webhook = { "Webhook Logger", "📡" },
 			}
 
 			-- Formats seconds as a time text.
@@ -10612,6 +11546,32 @@ do
 	end
 	if player.Character then task.spawn(watchChar, player.Character) end
 	connect(player.CharacterAdded, function(c) task.spawn(watchChar, c) end)
+
+	-- MOVED BY SOMETHING ELSE: if you jump more than TP_LOG_MIN studs in one frame, faster than your own speed explains, and the
+	-- hub didn't just teleport you (SPTS.lastHubTp), it is the game (or another script) moving you. Written to the Logs.
+	do
+		local lastPos, lastLog = nil, 0
+		connect(player.CharacterAdded, function() lastPos = nil end)
+		connect(game:GetService("RunService").Heartbeat, function(dt)
+			local c = player.Character
+			local hrp = c and c:FindFirstChild("HumanoidRootPart")
+			if not hrp then lastPos = nil return end
+			local pos = hrp.Position
+			if lastPos then
+				local d = (pos - lastPos).Magnitude
+				local expected = hrp.AssemblyLinearVelocity.Magnitude * math.min(dt, 0.2) * 1.5
+				local sinceHub = os.clock() - (SPTS.lastHubTp or -999)
+				if d > SPTS.TP_LOG_MIN and d > expected + 3 and sinceHub > 0.5 and os.clock() - lastLog > 0.25 then
+					lastLog = os.clock()
+					local spot = SPTS.currentSpot and SPTS.currentSpot.name
+					SPTS.log("info", ("Moved by something else: %d studs%s (last hub teleport %s ago)"):format(
+						math.floor(d + 0.5), spot and (" - spot: " .. spot) or "",
+						sinceHub < 600 and (string.format("%.1f", sinceHub) .. " s") or "a long time"))
+				end
+			end
+			lastPos = pos
+		end)
+	end
 
 	-- NEW STAGES: a better training area opened (1M -> 10M BT ...) and new leg weights
 	task.spawn(function()
@@ -11574,7 +12534,4 @@ connect(UserInputService.InputBegan, function(input, gameProcessed)
 		task.spawn(minimize)
 	end
 end)
-
-
-
 print("[WORST Hub] UI loaded.")
