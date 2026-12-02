@@ -1,4 +1,4 @@
---// =====================================================================================================
+--// (Update Check 1) =====================================================================================================
 --// WORST Hub (Super Power Training Simulator)
 --//   * Home     : welcome line, PLAYER STATUS card (your 5 SPTS stats), 4 right-hand status cards, Discord card (Ping / FPS / Executor)
 --//   * Main     : Train (Main / Sub Train, BT Chain, Death Grind, Auto Train ...), Quest (Auto Quest, Auto Claim), Teleport
@@ -843,7 +843,8 @@ new("UIGradient", {
 end
 icon(window, "logo", "", 56, 52, 60) -- only shows if an image id is set
 
-label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
+local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.0</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
+titleLabel.Size = UDim2.fromOffset(1150, 41)   -- wider so the version tag fits
 SPTS.subtitle = label(window, SPECIAL_IDS[player.UserId] and "Special" or "Ultimate", 108, 72, 19, C.sub, Enum.Font.Gotham)   -- (Special users see "Special"; Hunt key users see the time left)
 
 local minLabel = label(window, "—", 1347, 37, 20, C.text, Enum.Font.GothamBold, Enum.TextXAlignment.Center)
