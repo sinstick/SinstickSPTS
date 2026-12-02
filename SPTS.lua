@@ -1,4 +1,4 @@
---// (Update Check) =====================================================================================================
+--// =====================================================================================================
 --// WORST Hub (Super Power Training Simulator)
 --//   * Home     : welcome line, PLAYER STATUS card (your 5 SPTS stats), 4 right-hand status cards, Discord card (Ping / FPS / Executor)
 --//   * Main     : Train (Main / Sub Train, BT Chain, Death Grind, Auto Train ...), Quest (Auto Quest, Auto Claim), Teleport
@@ -843,7 +843,7 @@ new("UIGradient", {
 end
 icon(window, "logo", "", 56, 52, 60) -- only shows if an image id is set
 
-local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.11</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
+local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.12</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
 titleLabel.Size = UDim2.fromOffset(1150, 41)   -- wider so the version tag fits
 SPTS.subtitle = label(window, SPECIAL_IDS[player.UserId] and "Special" or "Ultimate", 108, 72, 19, C.sub, Enum.Font.Gotham)   -- (Special users see "Special"; Hunt key users see the time left)
 
@@ -5577,7 +5577,12 @@ do
 		local raw = Store.read("hunt_results.json")
 		if raw then
 			local d = HttpService:JSONDecode(raw)
-			if type(d) == "table" then results = d end
+			if type(d) == "table" then
+				results = d
+				for name, r in pairs(results) do   -- (death locks are gone: forget the ones saved by older versions)
+					if type(r) == "table" and r.status == "no" then results[name] = nil end
+				end
+			end
 		end
 	end)
 	local function saveResults() pcall(Store.write, "hunt_results.json", HttpService:JSONEncode(results)) end
@@ -5836,7 +5841,7 @@ do
 					if impossible(disp) then blocked = true end
 				end
 			end
-			if t and locked(t.name) then blocked = true end   -- died there: not until +50 % Fist + Body
+			if t and locked(t.name) then blocked = true end   -- (never true now: death locks were removed)
 			if t and not seen[n] and not blocked and (not t.needs or canHunt()) then
 				seen[n] = true
 				list[#list + 1] = t
@@ -6041,17 +6046,6 @@ do
 					-- (Grind - Sacrifice / Victory - comes first: Auto Kill waits)
 					if SPTS.grindBusy then FX.Status.set("hunt", "Waiting - Grind (Sacrifice / Victory) comes first") task.wait(0.5) continue end
 					-- training while the Bullies respawn: Auto Train / Auto Quest run again, then it comes back
-					-- DIED HERE BEFORE (single target): don't go back until your Fist + Body grew 50 %. Train meanwhile.
-					if mode == "single" and locked(target.name) then
-						SPTS.huntActive = false
-						local r, tp = results[target.name], myTP()
-						local need = r and retestTP(r)
-						FX.Status.set("hunt", ("Died at %s - back at %s TP (you have %s)"):format(target.name,
-							need and SPTS.fmt(need) or "?", tp and SPTS.fmt(tp) or "?"))
-						away, healing, cache = false, false, nil
-						task.wait(1)
-						continue
-					end
 					if away then
 						local left = awayUntil - os.clock()
 						if left <= 0 then
@@ -6234,7 +6228,7 @@ do
 							FX.Status.set("hunt", ("Waiting for %s to spawn"):format(target.name))
 						end
 					else
-						-- dead: count deaths in a row; too many without a kill = too strong for now
+						-- dead: respawn and go back (no death lock)
 						-- (a death somewhere else - e.g. Death Grind in a BT area while the targets respawn - is not the target's fault)
 						local diedHere = hrp and (hrp.Position - target.cf.Position).Magnitude <= AREA_LEASH
 						if hum and hum.Health <= 0 and not deadNow and not diedHere then
@@ -6244,16 +6238,12 @@ do
 							deadNow = true
 							deathsInRow = deathsInRow + 1
 							hits, lastHp = {}, nil
-							-- died here (any mode): not going back until your Fist + Body grew 50 %
-							local tp = myTP()
-							results[target.name] = { status = "no", bt = sptsStat("BT"), fs = sptsStat("FS"), tp = tp }
-							saveResults()
-							SPTS.log("death", ("Died at %s - not going back until your Fist + Body reaches %s (+50%%)"):format(
-								target.name, tp and SPTS.fmt(tp * RETEST_GROWTH) or "?"))
+							-- (no death lock: after respawning it goes back to the target)
+							SPTS.log("death", ("Died at %s - respawning, then back"):format(target.name))
 							deathsInRow = 0
 							away, healing = false, false
 							test = nil
-							if mode ~= "single" and mode ~= "Strongest" then moveOn("Died at " .. target.name) end   -- (Strongest: the next loop picks the next strongest)
+							if mode ~= "single" and mode ~= "Strongest" then moveOn("Died at " .. target.name) end   -- (single / Strongest: back to the same target after respawning)
 						end
 						FX.Status.set("hunt", "Waiting: respawning")
 					end
@@ -6568,10 +6558,10 @@ do
 		callback = function(v) SPTS.respawnWait = math.max(tonumber(v) or RESPAWN, 15) end,
 	}
 	local killInfo = { type = "info", name = "Kill Details", icon = "📊", noSave = true, desc = "No kills yet this session." }
-	-- BUTTON "Reset Fear": forgets every "died here - back at X TP" (and every "too tough") so Hunt goes back to them now
+	-- BUTTON "Reset Fear": forgets every "too tough" mark so Hunt goes back to them now
 	local fearRow = {
 		type = "button", name = "Reset Fear", icon = "😨", btnText = "Reset", noSave = true,
-		desc = "Hunt avoids NPCs you died at until your Fist + Body grew 50%. This forgets that, so it goes back to them now.",
+		desc = "Forgets the NPCs marked \"Too Tough\" (damage test), so Hunt goes back to them now.",
 		run = function()
 			local n = 0
 			for name, r in pairs(results) do
@@ -12433,4 +12423,5 @@ connect(UserInputService.InputBegan, function(input, gameProcessed)
 		task.spawn(minimize)
 	end
 end)
+
 print("[WORST Hub] UI loaded.")
