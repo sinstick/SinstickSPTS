@@ -1,4 +1,4 @@
---// =====================================================================================================
+--// (Update Check) =====================================================================================================
 --// WORST Hub (Super Power Training Simulator)
 --//   * Home     : welcome line, PLAYER STATUS card (your 5 SPTS stats), 4 right-hand status cards, Discord card (Ping / FPS / Executor)
 --//   * Main     : Train (Main / Sub Train, BT Chain, Death Grind, Auto Train ...), Quest (Auto Quest, Auto Claim), Teleport
@@ -843,7 +843,7 @@ new("UIGradient", {
 end
 icon(window, "logo", "", 56, 52, 60) -- only shows if an image id is set
 
-local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.1</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
+local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.11</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
 titleLabel.Size = UDim2.fromOffset(1150, 41)   -- wider so the version tag fits
 SPTS.subtitle = label(window, SPECIAL_IDS[player.UserId] and "Special" or "Ultimate", 108, 72, 19, C.sub, Enum.Font.Gotham)   -- (Special users see "Special"; Hunt key users see the time left)
 
@@ -1900,10 +1900,18 @@ loadstring(game:HttpGet(%q))()
 		if hopping then return false, "already hopping" end
 		hopping = true
 		local list = serverList(strict)
-		local good = {}
+		local good, skippedRecent, fits = {}, {}, 0
 		for _, sv in ipairs(list) do
-			if sv.id ~= game.JobId and not recent[sv.id] and sv.playing < sv.maxPlayers
-				and (not strict or sv.playing <= serverCount) then good[#good + 1] = sv end
+			if sv.id ~= game.JobId and sv.playing < sv.maxPlayers and (not strict or sv.playing <= serverCount) then
+				fits = fits + 1
+				if not recent[sv.id] then good[#good + 1] = sv else skippedRecent[#skippedRecent + 1] = sv end
+			end
+		end
+		-- strict: the counts are fresh, so a server you were in earlier is fine again if it has few enough players now
+		if strict and #good == 0 and #skippedRecent > 0 then good = skippedRecent end
+		if strict then
+			SPTS.log("info", ("Auto Server Hop: %d servers in the list, %d with %d player%s or fewer (%d of them you were in this hour)")
+				:format(#list, fits, serverCount, serverCount == 1 and "" or "s", #skippedRecent))
 		end
 		table.sort(good, function(a, b)
 			local da, db = math.abs(a.playing - serverCount), math.abs(b.playing - serverCount)
@@ -1946,19 +1954,20 @@ loadstring(game:HttpGet(%q))()
 		desc = "How many players the server you join should have.",
 		callback = function(opt)
 			serverCount = tonumber(opt) or serverCount
-			-- the real Hop if = what you picked, but never under Server Count (it goes back down when Server Count does)
-			hopIf = math.max(hopIfWant, serverCount)
+			-- the real Hop if = what you picked, but at least Server Count + 2: joining a server with Server Count players
+			-- makes it Server Count + 1 WITH you - a lower Hop if would hop straight out again, forever
+			hopIf = math.max(hopIfWant, serverCount + 2)
 			if hopIf > hopIfWant and not Config.applying and hopIfEntry._refresh then hopIfEntry._refresh(tostring(hopIf)) end
 		end,
 	}
 	hopIfEntry = {
 		-- DROPDOWN "Hop if": hop when the current server has this many players (numbers under Server Count are grey)
 		type = "dropdown", name = "Hop if", icon = "🚪", options = NUMS, default = tostring(hopIf), width = 120,
-		desc = "Hop away when the current server reaches this many players (not lower than Server Count).",
-		isDisabled = function(opt) return (tonumber(opt) or 0) < serverCount end,
+		desc = "Hop away when the current server reaches this many players, you included (at least Server Count + 2, or it would hop right after joining).",
+		isDisabled = function(opt) return (tonumber(opt) or 0) < serverCount + 2 end,
 		callback = function(opt)
 			hopIfWant = tonumber(opt) or hopIfWant
-			hopIf = math.max(hopIfWant, serverCount)
+			hopIf = math.max(hopIfWant, serverCount + 2)
 		end,
 	}
 	local autoOn, autoRun = false, 0
@@ -12424,7 +12433,4 @@ connect(UserInputService.InputBegan, function(input, gameProcessed)
 		task.spawn(minimize)
 	end
 end)
-
-
-
 print("[WORST Hub] UI loaded.")
