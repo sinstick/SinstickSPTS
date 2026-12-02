@@ -153,16 +153,14 @@ SPTS.SPECIAL_MAIN = {
 -- [Special] Sub Train options of each Main Train (Movement Speed / Jump Power have none)
 SPTS.SPECIAL_SUB = {
 	["Fist Strength"] = { "Fist Strength", "Movement/Jump", "None" },   -- (Fist Strength grey: it's already the Main Train)
-	-- the dumbbell works anywhere, so with Fist Weight the Sub Train decides WHERE you go:
-	--   Psychic -> Psychic spot + Meditate   Body Chains -> BT area + chain   Movement/Jump / None -> Fist spot
-	["Fist Weight"] = { "Fist Weight", "Psychic", "Body Chains", "Movement/Jump", "None" },   -- (Fist Weight grey: it's already the Main Train)
+	-- the dumbbell works anywhere, so with Fist Weight the Fist spot is used (no teleport) - one tool at a time, never two
+	["Fist Weight"] = { "Fist Weight", "Movement/Jump", "None" },   -- (Fist Weight grey: it's already the Main Train)
 	["Body Toughness"] = { "Fist Strength", "Fist Weight", "Movement/Jump", "Psychic" },
-	["Body Chains"] = { "Fist Weight", "None" },
+	["Body Chains"] = { "None" },   -- (the chain is held on its own)
 	-- Body Toughness: only under 1M Psychic Power (no Psychic area yet) -> the BT area (Death Grind / Rest Time too), meditating there
-	Psychic = { "Fist Weight", "None", "Body Toughness" },   -- ("None" before it: picking Psychic never lands on it by itself)
+	Psychic = { "None", "Body Toughness" },   -- ("None" first: picking Psychic never lands on the BT one by itself)
 }
--- EVERYONE ELSE uses the same Main Train list, but never holds two tools at once: no Fist Weight + Body Chains / Psychic,
--- the chain is only a Main Train (Body Chains has no Sub Train), Psychic has no Sub Train.
+-- EVERYONE ELSE uses the same Main Train list: the chain is only a Main Train (Body Chains has no Sub Train), Psychic has no Sub Train.
 SPTS.NORMAL_SUB = {
 	["Fist Strength"] = { "Fist Strength", "Movement/Jump", "None" },
 	["Fist Weight"] = { "Fist Weight", "Movement/Jump", "None" },
@@ -213,22 +211,17 @@ end
 SPTS.mainShown = "Movement Speed"   -- what the Main Train dropdown shows ([Special] names; the same as mainTrain for everyone else)
 SPTS.fistWeight = false   -- [Special] Main Train "Fist Weight": the dumbbell instead of the Fist tool
 SPTS.bodyChains = false   -- [Special] Main Train "Body Chains": always the best chain you can equip
-SPTS.chainFirst = true    -- [Special] Chain + Dumbbell order ("Switch Strategy" button): true = chain first (normal), false = dumbbell first
 -- FIST WEIGHT (the dumbbell, tool "Fist Training2", slot 6): FS needed for Weight I..VII. The hub lifts the highest one you can.
 SPTS.FIST_WEIGHTS = { 250e12, 30e15, 3e18, 300e18, 35e21, 3.5e24, 400e24 }   -- (VII = 400Sp: the game's FS_Weight data)
 SPTS.ROMAN = { "I", "II", "III", "IV", "V", "VI", "VII" }
--- [Special]: works out the real training from the Main + Sub Train (Fist Weight's Sub Train can move you to Psychic / BT)
+-- [Special]: works out the real training from the Main + Sub Train (Psychic's Sub Train "Body Toughness" meditates in the BT area)
 function SPTS.applySpecial()
 	local shown, sub = SPTS.mainShown, SPTS.subTrain
 	SPTS.fistWeight = shown == "Fist Weight"
-	SPTS.bodyChains = shown == "Body Chains" or (SPTS.fistWeight and sub == "Body Chains")
+	SPTS.bodyChains = shown == "Body Chains"
 	if shown == "Psychic" and sub == "Body Toughness" then
 		-- Psychic + Body Toughness (under 1M PP): you meditate IN the BT area - so it trains like Body Toughness
 		-- (the BT spots, Death Grind, Rest Time), with the Meditate tool in your hand
-		SPTS.mainTrain = "Body Toughness"
-	elseif SPTS.fistWeight and sub == "Psychic" then
-		SPTS.mainTrain = "Psychic"
-	elseif SPTS.fistWeight and sub == "Body Chains" then
 		SPTS.mainTrain = "Body Toughness"
 	else
 		SPTS.mainTrain = SPTS.SPECIAL_MAIN[shown] or "Movement Speed"
@@ -1898,19 +1891,27 @@ loadstring(game:HttpGet(%q))()
 
 	-- joins the server whose player count is closest to Server Count (never this one, never a full one)
 	SPTS.isHopping = function() return hopping end   -- (Auto Rejoin ignores error messages while a hop is teleporting)
-	local function hop(reason)
+	-- strict = Auto Server Hop: only servers with AT MOST Server Count players (fullest of those first), and never a
+	-- server Roblox picks for you. Nothing like that right now = no hop (Auto Server Hop tries again later).
+	local function hop(reason, strict)
 		if hopping then return false, "already hopping" end
 		hopping = true
 		local list = serverList()
 		local good = {}
 		for _, sv in ipairs(list) do
-			if sv.id ~= game.JobId and not recent[sv.id] and sv.playing < sv.maxPlayers then good[#good + 1] = sv end
+			if sv.id ~= game.JobId and not recent[sv.id] and sv.playing < sv.maxPlayers
+				and (not strict or sv.playing <= serverCount) then good[#good + 1] = sv end
 		end
 		table.sort(good, function(a, b)
 			local da, db = math.abs(a.playing - serverCount), math.abs(b.playing - serverCount)
 			if da ~= db then return da < db end
 			return a.playing < b.playing
 		end)
+		if #good == 0 and strict then
+			hopping = false
+			if #list == 0 then return false, "couldn't get the server list" end
+			return false, ("no server with %d player%s or fewer right now"):format(serverCount, serverCount == 1 and "" or "s")
+		end
 		if #good == 0 then
 			if #list == 0 then
 				-- no server list (Roblox blocks it for a while after many hops): Roblox picks a server itself
@@ -1975,7 +1976,7 @@ loadstring(game:HttpGet(%q))()
 					local n = #Players:GetPlayers()
 					if n >= hopIf and not hopping and os.clock() >= retryAt then
 						FX.Status.set("hop", ("Server has %d players (Hop if %d) - hopping"):format(n, hopIf))
-						local _, why = hop(("%d players here"):format(n))
+						local _, why = hop(("%d players here"):format(n), true)
 						if alive and autoOn and my == autoRun then   -- (still here: the hop didn't work)
 							retryAt = os.clock() + HOP_RETRY
 							FX.Status.set("hop", ("Waiting: couldn't hop (%s) - trying again"):format(tostring(why or "?")), HOP_RETRY)
@@ -3785,25 +3786,14 @@ do
 				return TOOL_KEY[mode], mode == "Psychic"
 			end
 
-			-- DUMBBELL ([Special] only): the dumbbell ("Fist Training2") is put straight into your hand next to the other tool
-			-- (a hotbar key would put the other one away), then "FistWeight_Request" n starts Weight n.
-			--   Fist Weight main / Body Toughness + Fist Weight -> the dumbbell only
-			--   Body Chains + Fist Weight                     -> the dumbbell, then the chain ("BTWeight" + "BTWeight_Request")
-			--   Psychic + Fist Weight                         -> the dumbbell, then Meditate ("Meditation_Request" true)
-			-- Every request waits for the game's answer and is sent again when it doesn't come (ping can lose one), and when
-			-- no gain tick came for a while. With no dumbbell yet (under 250T FS) it is the normal training instead.
-			local DUMB, CHAIN_TOOL, MED_TOOL = "Fist Training2", "BTWeight", "Meditate"
-			local NO_TICK = { FS = 3, BT = 4, PP = 4 }   -- seconds without a gain tick -> that request is sent again
-			local dualWant, wasDual = nil, false
-			-- sent = what was asked for last (weight n, chain n, meditating) so a request is never sent twice for nothing
-			local dz = { sentAt = { FS = 0, BT = 0, PP = 0 }, okAt = { FS = 0, BT = 0 }, tickAt = { FS = 0, BT = 0, PP = 0 }, sent = {},
-				boost = {}, area = nil, areaAt = 0, equipAt = 0, switchAt = 0 }
-			-- CHAIN BOOST CHECK (Body Chains + Fist Weight): the Body gain (without bonus) of every tick is remembered per BT area +
-			-- chain (the highest one seen = what the chain gives there; growing = your multiplier went up, that is fine).
-			-- A tick under half of it in the same area (or under CHAIN_FLOOR, which a working chain never is) = the chain is held
-			-- but not boosting -> the strategy is switched (chain first <-> dumbbell first) and both are put on again.
-			-- No checks for 3 s after the chain is (re)equipped or you moved to another area; at most one switch every 10 s.
-			local CHAIN_FLOOR = 1e9
+			-- DUMBBELL ([Special] only): the dumbbell ("Fist Training2") is the only tool in your hand, then "FistWeight_Request" n
+			-- starts Weight n. (Fist Weight main / Body Toughness + Fist Weight Sub Train.) Two tools at once is gone: the chain and
+			-- Meditate are always held on their own. The request waits for the game's answer and is sent again when it doesn't
+			-- come (ping can lose one), and when no gain tick came for a while. With no dumbbell yet (under 250T FS) it is the normal training.
+			local DUMB = "Fist Training2"
+			local NO_TICK_FS = 3   -- seconds without a Fist gain tick -> the request is sent again
+			local dualWant, wasDual = nil, false   -- (what the hands should hold now: { weight = n }, or nil = the normal tool code)
+			local dz = { sentAt = 0, okAt = 0, tickAt = 0, sent = nil, logSig = nil }   -- sent = the weight asked for last
 			-- the highest dumbbell weight your FS can lift (0 = none yet)
 			local function bestDumbbell()
 				local fs = sptsStat("FS")
@@ -3819,15 +3809,8 @@ do
 				if not (SPTS.fistWeight or SPTS.subTrain == "Fist Weight") then return nil end
 				if mode == "Fist" then return SPTS.fistWeight and { weight = n } or nil end
 				if mode == "Body Toughness" then
-					if SPTS.bodyChains and SPTS.chainActive(mode) then
-						if not SPTS.SPECIAL then return nil end   -- (two tools at once: Special only)
-						return { weight = n, partner = CHAIN_TOOL, chain = SPTS.chain }
-					end
+					if SPTS.bodyChains and SPTS.chainActive(mode) then return nil end   -- (the chain is held on its own, see holdTool)
 					return { weight = n }
-				end
-				if mode == "Psychic" then
-					if not SPTS.SPECIAL then return nil end   -- (two tools at once: Special only)
-					return { weight = n, partner = MED_TOOL }
 				end
 				return nil
 			end
@@ -3838,24 +3821,16 @@ do
 				connect(rem.OnClientEvent, function(d)
 					if type(d) ~= "table" then return end
 					local a = d[1]
-					if a == "OnEquipFSWeight" then dz.okAt.FS = os.clock()
-					elseif a == "OnEquipBTWeight" then dz.okAt.BT = os.clock()
-					elseif a == "FS_Gained_Handler" then dz.tickAt.FS = os.clock()
-					elseif a == "BT_Gained_Handler" then dz.tickAt.BT = os.clock() dz.newBT = tonumber(d[3])   -- (d[3] = the gain without bonus)
-					elseif a == "PP_Gained_Handler" then dz.tickAt.PP = os.clock() end
+					if a == "OnEquipFSWeight" then dz.okAt = os.clock()
+					elseif a == "FS_Gained_Handler" then dz.tickAt = os.clock() end
 				end)
 			end)
-			local function dzRequest(k, w)
+			local function dzRequest(w)
 				local rem = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
 				if not rem then return end
-				dz.sentAt[k] = os.clock()
-				if k == "BT" then dz.equipAt = os.clock() end
-				dz.sent[k] = (k == "FS" and w.weight) or (k == "BT" and w.chain) or true
-				pcall(function()
-					if k == "FS" then rem:FireServer({ "FistWeight_Request", w.weight })
-					elseif k == "BT" then rem:FireServer({ "BTWeight_Request", w.chain })
-					else rem:FireServer({ "Meditation_Request", true }) end
-				end)
+				dz.sentAt = os.clock()
+				dz.sent = w.weight
+				pcall(function() rem:FireServer({ "FistWeight_Request", w.weight }) end)
 			end
 			local function startDumbbell(my)
 				task.spawn(function()
@@ -3865,100 +3840,43 @@ do
 						local hum = char and char:FindFirstChildOfClass("Humanoid")
 						if w and not SPTS.huntActive and hum and hum.Health > 0 and os.clock() >= (SPTS.chainReadyAt or 0)
 							and os.clock() >= (SPTS.flyHoldUntil or 0) then
-							local pk = (w.partner == CHAIN_TOOL and "BT") or (w.partner == MED_TOOL and "PP") or nil
-							local keep = { [DUMB] = true }
-							if w.partner then keep[w.partner] = true end
-							-- anything else in your hand goes back (the Fist tool, push-ups ...)
+							-- anything else in your hand goes back (the Fist tool, push-ups, the chain, Meditate ...)
 							for _, t in ipairs(char:GetChildren()) do
-								if t:IsA("Tool") and not keep[t.Name] then t.Parent = player.Backpack end
+								if t:IsA("Tool") and t.Name ~= DUMB then t.Parent = player.Backpack end
 							end
 							local bp = player:FindFirstChild("Backpack")
-							-- 1) + 2) the tools go in one by one, each followed by its request:
-							--    dumbbell first, then the chain / Meditate ("Switch Strategy": chain first, then the dumbbell)
-							local order = { DUMB, w.partner }
-							if pk == "BT" and SPTS.chainFirst then order = { w.partner, DUMB } end
-							local missing
-							for _, name in ipairs(order) do
-								if not char:FindFirstChild(name) then missing = name break end
-							end
-							if missing then
-								local mk = (missing == DUMB) and "FS" or pk
-								if missing == DUMB and order[1] ~= DUMB and dz.okAt.BT < dz.sentAt.BT then
-									-- chain first: the dumbbell waits until the server answered the chain (asks again after 1 s)
-									if os.clock() - dz.sentAt.BT > 1 then dzRequest("BT", w) end
-								else
-									local t = bp and bp:FindFirstChild(missing)
-									if t then
-										t.Parent = char
-										task.wait(0.3)
-										dzRequest(mk, w)
-										dz.tickAt[mk] = os.clock()
-									end
+							if not char:FindFirstChild(DUMB) then
+								local t = bp and bp:FindFirstChild(DUMB)
+								if t then
+									t.Parent = char
+									task.wait(0.3)
+									dzRequest(w)
+									dz.tickAt = os.clock()
 								end
-							elseif dz.sent.FS ~= w.weight or (pk and dz.sent[pk] ~= (pk == "BT" and w.chain or true)) then
-								-- 3) a new weight / chain (your stat grew) or just switched here: send only what changed
-								if dz.sent.FS ~= w.weight then dzRequest("FS", w) dz.tickAt.FS = os.clock() end
-								if pk and dz.sent[pk] ~= (pk == "BT" and w.chain or true) then dzRequest(pk, w) dz.tickAt[pk] = os.clock() end
+							elseif dz.sent ~= w.weight then
+								-- a new weight (your stat grew) or just switched here: send it
+								dzRequest(w)
+								dz.tickAt = os.clock()
 							else
-								-- 4) no answer within 0.6 s -> again (dumbbell / chain)
-								for _, k in ipairs({ "FS", pk == "BT" and "BT" or nil }) do
-									if dz.sentAt[k] > 0 and dz.okAt[k] < dz.sentAt[k] and os.clock() - dz.sentAt[k] > 0.6 then dzRequest(k, w) end
-								end
-								-- 5) no gain tick for too long -> again
-								for _, k in ipairs({ "FS", pk }) do
-									if os.clock() - dz.tickAt[k] > NO_TICK[k] and os.clock() - dz.sentAt[k] > NO_TICK[k] then dzRequest(k, w) end
-								end
-							end
-							-- CHAIN BOOST CHECK (see CHAIN_FLOOR)
-							local area = SPTS.currentSpot and SPTS.currentSpot.name or "?"
-							if area ~= dz.area then dz.area, dz.areaAt, dz.newBT = area, os.clock(), nil end
-							if pk == "BT" and dz.newBT and char:FindFirstChild(CHAIN_TOOL) and char:FindFirstChild(DUMB) then
-								local base = dz.newBT
-								dz.newBT = nil
-								local settled = os.clock() - dz.areaAt > 3 and os.clock() - dz.equipAt > 3 and dz.okAt.BT >= dz.sentAt.BT
-								if settled then
-									local key = area .. "|" .. tostring(w.chain)
-									local best = dz.boost[key]
-									if base >= CHAIN_FLOOR and (not best or base >= best) then
-										dz.boost[key] = base   -- (first time here, or it grew: remember the new amount)
-									elseif (base < CHAIN_FLOOR or (best and base < best * 0.5)) and os.clock() - dz.switchAt > 10 then
-										dz.switchAt = os.clock()
-										SPTS.chainFirst = not SPTS.chainFirst
-										if SPTS.onStrategy then pcall(SPTS.onStrategy) end
-										SPTS.log("weight", ("Chain wasn't boosting (Body +%s at %s%s) - switched to %s"):format(SPTS.fmt(base), area,
-											best and (", normally +" .. SPTS.fmt(best)) or "", SPTS.chainFirst and "Chain first" or "Dumbbell first"))
-										if SPTS.redoDual then pcall(SPTS.redoDual) end
-									end
-								end
+								-- no answer within 0.6 s -> again
+								if dz.sentAt > 0 and dz.okAt < dz.sentAt and os.clock() - dz.sentAt > 0.6 then dzRequest(w) end
+								-- no gain tick for too long -> again
+								if os.clock() - dz.tickAt > NO_TICK_FS and os.clock() - dz.sentAt > NO_TICK_FS then dzRequest(w) end
 							end
 						elseif not w then
-							dz.sent = {}   -- (coming back later sends everything again)
+							dz.sent = nil   -- (coming back later sends it again)
 						end
 						-- one log line when what is held changes
-						local logSig = w and (tostring(w.weight) .. "|" .. tostring(w.partner) .. "|" .. tostring(w.chain)) or nil
+						local logSig = w and tostring(w.weight) or nil
 						if logSig ~= dz.logSig then
 							dz.logSig = logSig
-							if w then
-								SPTS.log("weight", "Holding Dumbbell Weight " .. SPTS.ROMAN[w.weight]
-									.. (w.partner == CHAIN_TOOL and (" + BT Chain " .. w.chain) or w.partner == MED_TOOL and " + Meditate" or ""))
-							end
+							if w then SPTS.log("weight", "Holding Dumbbell Weight " .. SPTS.ROMAN[w.weight]) end
 						end
 						task.wait(0.5)
 					end
 				end)
 			end
-			connect(player.CharacterAdded, function() dz.sent = {} end)   -- (after a respawn everything is sent again)
-			-- "Switch Strategy": puts the dumbbell + chain away so the keeper puts them back in the new order
-			function SPTS.redoDual()
-				local w = dualWant
-				if not (w and w.partner == CHAIN_TOOL) then return end
-				local c = player.Character
-				if not c then return end
-				for _, t in ipairs(c:GetChildren()) do
-					if t:IsA("Tool") then t.Parent = player.Backpack end
-				end
-				dz.sent, dz.equipAt, dz.newBT = {}, os.clock(), nil
-			end
+			connect(player.CharacterAdded, function() dz.sent = nil end)   -- (after a respawn it is sent again)
 
 			-- BT CHAIN: the chain is the tool on slot 5 (equipping it puts you in a sitting state like Psychic, unequipping it
 			-- cancels the chain). With a chain picked there is NO Sub Train: only the chain is held.
@@ -4298,28 +4216,6 @@ do
 	-- row order: Auto Train sits where Death Grind was, Death Grind where Auto Train was
 	trainEntries[4], trainEntries[6] = trainEntries[6], trainEntries[4]
 	local mainEntry, autoEntry = trainEntries[1], trainEntries[4]   -- (index 4 = Auto Train after the swap above)
-	-- BUTTON "Switch Strategy" ([Special] only): the order Chain + Dumbbell go on (dumbbell first <-> chain first)
-	if SPTS.SPECIAL then
-		local function strategyText()
-			return SPTS.chainFirst and "Now: Chain first, then Dumbbell. Press to switch." or "Now: Dumbbell first, then Chain. Press to switch."
-		end
-		local strategyEntry
-		strategyEntry = {
-			type = "button", name = "Switch Strategy", icon = GAME_ICONS.chain, btnText = "Switch", noSave = true,
-			desc = strategyText(),
-			run = function()
-				SPTS.chainFirst = not SPTS.chainFirst
-				if SPTS.onStrategy then SPTS.onStrategy() end
-				if SPTS.redoDual then pcall(SPTS.redoDual) end   -- (holding both right now: put on again in the new order)
-				SPTS.log("weight", SPTS.chainFirst and "Strategy: Chain first, then Dumbbell" or "Strategy: Dumbbell first, then Chain")
-				return true
-			end,
-		}
-		-- (also called when the chain boost check switches by itself)
-		SPTS.onStrategy = function() if strategyEntry._desc then strategyEntry._desc.Text = strategyText() end end
-		table.insert(trainEntries, #trainEntries - 1, strategyEntry)   -- (just above Best Right Now)
-	end
-
 	------------------------------------------------------------------ QUEST page: Auto Quest
 	-- Reads the game's quest panels (PlayerGui.ScreenGui.<Panel>.MaxFrame1..20 -> QuestTxt / ProgTxt / RewardTxt) and trains
 	-- the unfinished "Train <stat>" quests by driving Main Train + Auto Train.
@@ -4453,12 +4349,11 @@ do
 	--   (you can move and jump there). Psychic needs to sit, so it has no Sub Train.
 	--   A second unfinished quest is trained at the same time through the Sub Train when it can.
 	local function questPlan(pick, list)
-		-- [Special]: Body quest -> Body Chains (if a chain is possible), Psychic quest -> Psychic, both with the
-		-- Fist Weight Sub Train when you have the dumbbell (250T FS). Without them: the normal plan below.
+		-- [Special]: Body quest -> Body Chains (if a chain is possible) or the dumbbell (250T FS) in the BT area, Psychic quest -> Psychic.
+		-- One tool at a time. Without them: the normal plan below.
 		if SPTS.SPECIAL and (pick.mode == "Psychic" or pick.mode == "Body Toughness") then
 			local hasDumbbell = (sptsStat("FS") or 0) >= SPTS.FIST_WEIGHTS[1]
 			if pick.mode == "Psychic" then
-				if hasDumbbell then return "Psychic", "Fist Weight" end
 				-- under 1M PP: meditate in the BT area when a Body Toughness quest is open too, or when you picked that yourself
 				if SPTS.psyUnder1M() then
 					local btOpen = false
@@ -4468,7 +4363,7 @@ do
 				return "Psychic", "None"
 			end
 			if SPTS.bestChain() > 0 then
-				return "Body Chains", hasDumbbell and "Fist Weight" or "None"
+				return "Body Chains", "None"
 			end
 			if hasDumbbell then
 				return "Body Toughness", "Fist Weight"
@@ -5995,24 +5890,8 @@ do
 				SPTS.fmt(NEED_BT), SPTS.fmt(NEED_FS), SPTS.fmt(bt), SPTS.fmt(fs))
 		end,
 		callback = function(v)
-			-- FAILSAFE: turned on by a saved config (re-execute, e.g. after the server shut down and you landed in a new one):
-			-- the hub first waits for the server version (max 20 s). v1.17+ or unknown -> Auto Kill is switched back OFF.
-			if v == true and Config.applying and not SPTS.huntVersionOk then
-				task.spawn(function()
-					local t0 = os.clock()
-					while alive and not (SPTS.serverVersion and SPTS.serverVersion()) and os.clock() - t0 < 20 do task.wait(0.5) end
-					local ver = SPTS.serverVersion and SPTS.serverVersion()
-					local e = SPTS.huntEntry
-					if not ver or (SPTS.newServer and SPTS.newServer()) then
-						SPTS.log("hunt", ("Auto Kill stayed OFF: this server is %s (saved Auto Kill only starts by itself on servers older than 1.17)."):format(ver and ("v" .. ver) or "an unknown version"))
-						if e and e._setUI then e._setUI(false) end
-					else
-						SPTS.huntVersionOk = true   -- (old server: start it for real)
-						if e and e._setUI and e._get and e._get() then e.callback(true) end
-					end
-				end)
-				return
-			end
+			-- A saved Auto Kill starts right away on every server (rejoin, hop, new server) - it only stops when YOU turn it off.
+			if v == true and Config.applying then SPTS.log("hunt", "Auto Kill is back on (saved) - it stays on until you turn it off") end
 			on = v == true and SPTS.huntAccess()   -- (Special users, or a valid Hunt key)
 			if v == true and not on then   -- (saved ON but the key ran out: switch the toggle back off)
 				local e = SPTS.huntEntry
@@ -6066,8 +5945,10 @@ do
 					return
 				end
 				if not soon then
-					SPTS.log("hunt", "Nothing left to hunt in this list - Auto Kill switched off")
-					task.defer(function() if entry._setUI then entry._setUI(false) end end)
+					-- nothing to hunt right now: Auto Kill stays ON, trains meanwhile and looks again in 60 s
+					away, awayUntil = true, os.clock() + 60
+					SPTS.huntActive = false
+					SPTS.log("hunt", "Nothing to hunt in this list right now - training, checking again in 60 s (Auto Kill stays on)")
 					return
 				end
 				target = soon
