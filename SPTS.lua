@@ -1,4 +1,4 @@
---// (Update Checker) =====================================================================================================
+--// =====================================================================================================
 --// WORST Hub (Super Power Training Simulator)
 --//   * Home     : welcome line, PLAYER STATUS card (your 5 SPTS stats), 4 right-hand status cards, Discord card (Ping / FPS / Executor)
 --//   * Main     : Train (Main / Sub Train, BT Chain, Death Grind, Auto Train ...), Quest (Auto Quest, Auto Claim), Teleport
@@ -136,7 +136,7 @@ SPTS.MOVE_SUB = "Movement/Jump"
 SPTS.SUB_OPTIONS = { "Fist + Move/Jump", "Fist Strength", "Movement/Jump", "Psychic", "Chain", "None" }   -- every option (each Main Train shows its own part)
 SPTS.SUB_FOR = { ["Body Toughness"] = true, Fist = true }   -- Main Train options that have a Sub Train
 SPTS.subTrain = "Fist + Move/Jump"
-SPTS.BUILD = "estimate-check 1"   -- (shown in the Estimate check lines in Logs: tells which file you are running)
+SPTS.BUILD = "nocache 9"   -- (shown in the Estimate check lines in Logs: tells which file you are running)
 -- which Sub Train options each Main Train has
 SPTS.SUB_BY_MAIN = {
 	["Body Toughness"] = { "Fist + Move/Jump", "Fist Strength", "Movement/Jump", "Psychic", "Chain", "None" },
@@ -167,9 +167,9 @@ SPTS.NORMAL_SUB = {
 	["Fist Weight"] = { "Body Toughness", "Movement/Jump", "None" },
 	["Body Toughness"] = { "Fist Strength", "Fist Weight", "Movement/Jump", "Psychic" },
 }
-if SPTS.SPECIAL then SPTS.SUB_FOR.Psychic = true end
+SPTS.SUB_FOR.Psychic = true   -- (training works the same for Normal and Special: only the extras differ)
 -- the Sub Train list of the Main Train shown now (nil = no Sub Train)
-function SPTS.subList() return (SPTS.SPECIAL and SPTS.SPECIAL_SUB or SPTS.NORMAL_SUB)[SPTS.mainShown] end
+function SPTS.subList() return SPTS.SPECIAL_SUB[SPTS.mainShown] end   -- (same lists for Normal and Special)
 -- HIDDEN UNTIL YOU HAVE THEM: Fist Weight / Body Chains only show when the tool is in your inventory AND your stat is
 -- enough to use it (Fist Weight: 250T FS, the chain: 25T BT). true / false, or nil while your stats can't be read yet.
 do   -- (own do-block: keeps the main script under Luau's 200-local limit)
@@ -307,12 +307,86 @@ SPTS.SPOTS = {
 		{ name = "150Oc Psychic area", at = 150e27, cf = CFrame.new(-2741.880615234375, 5630.5556640625, -548.2213134765625, -0.36389607191085815, -3.371819934372411e-09, -0.9314395785331726, -2.4018483202326024e-08, 1, 5.763563848404374e-09, 0.9314395785331726, 2.446910407627456e-08, -0.36389607191085815) },
 	},
 }
+-- RANDOM SPOTS: some areas have several places to stand. Each time the hub goes to the area it picks one (see SPTS.rollSpot):
+--   alts   = a list of exact CFrames, one of them is picked
+--   around = a centre CFrame: a random point within AROUND_RADIUS studs of it (flat, same height)
+--   neither = always the exact CFrame (cf)
+-- (the facing direction is the old one of that area; the spot's cf stays the base for the leash, the Wiki and the teleport list)
+SPTS.AROUND_RADIUS = 15
+do
+	local function find(mode, name)
+		for _, sp in ipairs(SPTS.SPOTS[mode] or {}) do if sp.name == name then return sp end end
+	end
+	local function around(mode, name, x, y, z)
+		local sp = find(mode, name)
+		if sp then sp.cf = CFrame.new(x, y, z) * sp.cf.Rotation sp.around = sp.cf end
+	end
+	local function exact(mode, name, x, y, z)
+		local sp = find(mode, name)
+		if sp then sp.cf = CFrame.new(x, y, z) * sp.cf.Rotation end
+	end
+	local function alts(mode, name, list)
+		local sp = find(mode, name)
+		if not sp then return end
+		local rot = sp.cf.Rotation
+		sp.alts = {}
+		for i, v in ipairs(list) do sp.alts[i] = CFrame.new(v[1], v[2], v[3]) * rot end
+		sp.cf = sp.alts[1]
+	end
+	local PSY = "Psychic"
+	around(PSY, "1M Psychic area", -2531.41, 5486.55, -533.80)
+	around(PSY, "1B Psychic area", -2562.38, 5501.04, -439.66)
+	alts(PSY, "1T Psychic area", { { -2584.24, 5516.65, -492.34 }, { -2581.01, 5516.46, -501.45 }, { -2578.61, 5516.32, -508.25 },
+		{ -2576.60, 5516.20, -513.90 }, { -2572.74, 5519.72, -507.80 } })
+	around(PSY, "1Qa Psychic area", -2551.37, 5412.75, -494.24)
+	around(PSY, "100Qa Psychic area", -2565.96, 5517.82, -541.50)
+	around(PSY, "10Qi Psychic area", -2599.63, 5517.62, -450.03)
+	around(PSY, "1Sx Psychic area", -2609.23, 5554.21, -557.76)
+	around(PSY, "250Sx Psychic area", -2642.34, 5570.75, -430.98)
+	around(PSY, "60Sp Psychic area", -2633.80, 5550.75, -505.14)
+	exact(PSY, "150Oc Psychic area", -2737.07, 5632.80, -541.52)
+	local BT = "Body Toughness"
+	alts(BT, "10T BT area", { { -289.71, 281.52, 1007.11 }, { -283.22, 281.52, 1006.77 }, { -276.30, 281.52, 1007.35 }, { -269.64, 281.52, 1007.35 } })
+	alts(BT, "100B BT area", { { -269.36, 281.51, 991.44 }, { -277.06, 281.52, 991.31 }, { -283.06, 281.51, 991.20 }, { -290.23, 281.52, 991.08 } })
+	alts(BT, "1B BT area", { { -255.83, 286.89, 979.22 }, { -249.30, 286.89, 979.56 }, { -243.97, 286.89, 979.84 } })
+end
+-- Picks the place to stand for a spot. reroll = true when the hub just came to the area (new area, respawn, turned on): a new random
+-- place. Otherwise the same one as before. A place where a player stands within the Avoid Radius is skipped when Hop If Player Near Spot
+-- is on (it tries 8 times; if every try is near a player the last one is used and the hop check does its job).
+function SPTS.rollSpot(sp, reroll)
+	if not (sp.alts or sp.around) then return sp.cf end
+	if sp._pick and not reroll then return sp._pick end
+	local function cand()
+		if sp.alts then return sp.alts[math.random(1, #sp.alts)] end
+		local a, r = math.random() * 2 * math.pi, SPTS.AROUND_RADIUS * math.sqrt(math.random())
+		return sp.around + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+	end
+	local pick = cand()
+	if SPTS.antiNear then
+		for _ = 1, 8 do
+			if not SPTS.antiNear(pick) then break end
+			pick = cand()
+		end
+	end
+	sp._pick = pick
+	return pick
+end
+
 -- AFTER A RESPAWN the game puts you on the ground by itself: for RESPAWN_HOLD seconds the hub teleports you nowhere
 -- (Auto Train, Death Grind, Hunt ... all wait), then takes you where you should be.
 SPTS.RESPAWN_HOLD = 2
 SPTS.respawnHoldUntil = 0
 player.CharacterAdded:Connect(function() SPTS.respawnHoldUntil, SPTS.afterRespawn = os.clock() + SPTS.RESPAWN_HOLD, true end)
-function SPTS.tpHeld() return os.clock() < SPTS.respawnHoldUntil end
+-- IDLE (Anti Report > Wait After Player Death): while SPTS.idleUntil is in the future the hub does nothing - no teleports, no W / S taps,
+-- no Auto Kill - everything that waits for tpHeld() waits. SPTS.idleLeft() = seconds left.
+SPTS.idleUntil = 0
+function SPTS.idleLeft() return math.max(0, (SPTS.idleUntil or 0) - os.clock()) end
+function SPTS.tpHeld() return os.clock() < SPTS.respawnHoldUntil or os.clock() < (SPTS.idleUntil or 0) end
+-- NO TELEPORT (Anti Staff): after a staff teleport the hub keeps equipping / training as before, but it does NOT teleport you anywhere
+-- (not back to the spot, not to a target) until this runs out. tpBlocked() = every place that would move you checks this.
+SPTS.noTpUntil = 0
+function SPTS.noTpLeft() return math.max(0, (SPTS.noTpUntil or 0) - os.clock()) end
+function SPTS.tpBlocked() return SPTS.tpHeld() or SPTS.noTpLeft() > 0 end
 local SPTS_STAT_NAME = { MS = "Movement Speed", JF = "Jump Force", FS = "Fist Strength", BT = "Body Toughness", PP = "Psychic Power" }
 
 -- current value of one stat ("JF", "MS" ...) or nil
@@ -575,6 +649,42 @@ local PERF = {
 	OUTLINE_MIN_SIZE = 20, -- with TEXT_OUTLINE off, only texts this big (titles / headers) get the outline
 	DIM = 0.5,             -- darkness of the layer behind the UI text (0.7 was the old value; lower = darker)
 }
+-- SPEED TEST: SPTS.speedTest("what", seconds) records every frame for a moment after an action (open / close / tab click) and writes ONE
+-- Logs line: the FPS during it next to the normal FPS from just before, the worst frame and how many frames were slow (over 33 ms).
+-- The window / tab lines are only written when the action was slow (worst frame over 40 ms); open / close always write one.
+do
+	local RS = game:GetService("RunService")
+	local ring, ri, rsum = {}, 0, 0   -- the last 60 frames: the "normal" FPS
+	RS.Heartbeat:Connect(function(dt)
+		ri = ri % 60 + 1
+		rsum = rsum - (ring[ri] or 0) + dt
+		ring[ri] = dt
+	end)
+	local busy = false
+	function SPTS.speedTest(label, secs, always)
+		if busy then return end
+		busy = true
+		local n0 = #ring
+		local normal = (n0 > 5 and rsum > 0) and (n0 / rsum) or nil
+		local frames, sum, worst, slow = 0, 0, 0, 0
+		local t0 = os.clock()
+		local conn
+		conn = RS.Heartbeat:Connect(function(dt)
+			frames, sum = frames + 1, sum + dt
+			if dt > worst then worst = dt end
+			if dt > 0.033 then slow = slow + 1 end
+			if os.clock() - t0 >= (secs or 0.8) then
+				conn:Disconnect()
+				busy = false
+				if frames > 0 and sum > 0 and (always or worst > 0.04) and SPTS.log then
+					SPTS.log("info", ("Speed test - %s: %d FPS during it (normal %s)  |  worst frame %d ms  |  %d slow frame%s"):format(
+						label, math.floor(frames / sum + 0.5), normal and tostring(math.floor(normal + 0.5)) or "?", math.floor(worst * 1000 + 0.5),
+						slow, slow == 1 and "" or "s"))
+				end
+			end
+		end)
+	end
+end
 local function throttled(fn)
 	local acc, minStep = 0, 1 / PERF.UI_FX_HZ
 	return function(dt)
@@ -846,7 +956,7 @@ new("UIGradient", {
 end
 icon(window, "logo", "", 56, 52, 60) -- only shows if an image id is set
 
-local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.2</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
+local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.3</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
 titleLabel.Size = UDim2.fromOffset(1150, 41)   -- wider so the version tag fits
 SPTS.subtitle = label(window, SPECIAL_IDS[player.UserId] and "Special" or "Ultimate", 108, 72, 19, C.sub, Enum.Font.Gotham)   -- (Special users see "Special"; Hunt key users see the time left)
 
@@ -882,7 +992,7 @@ do
 		return st, e
 	end
 	connect(game:GetService("RunService").Heartbeat, throttled(function(dt)
-		if not window.Visible and not ghostShowing then return end
+		if (not window.Visible and not ghostShowing) or SPTS.uiBusy then return end
 		dt = math.min(dt, 0.1)
 		for i = #list, 1, -1 do   -- (a border whose card was removed, like an old Home card, is dropped from the list)
 			if not list[i].g.Parent then table.remove(list, i) end
@@ -1010,7 +1120,7 @@ do
 
 	local clock = 0
 	connect(game:GetService("RunService").Heartbeat, throttled(function(dt)
-		if not (FX.bg and window.Visible) then return end
+		if not (FX.bg and window.Visible) or SPTS.uiBusy then return end
 		dt = math.min(dt, 0.1)
 		clock = clock + dt
 		step(dt)
@@ -1109,7 +1219,7 @@ do -- slowly sweeping ash-colored shimmer around the window border
 		if ch:IsA("UIStroke") and ch:FindFirstChild("ShimmerGradient") then grad = ch.ShimmerGradient end
 	end
 	connect(game:GetService("RunService").Heartbeat, throttled(function(dt)
-		if not (grad and window.Visible) then return end
+		if not (grad and window.Visible) or SPTS.uiBusy then return end
 		rot = (rot + dt * 28) % 360
 		grad.Rotation = rot
 	end))
@@ -1162,7 +1272,7 @@ do -- dark ash border (as thick as the gap around the sidebar) with a light ash 
 	local r1, r2 = 0, 0
 	grad2Holder.Visible = PERF.EXTRA_RIM
 	connect(game:GetService("RunService").Heartbeat, throttled(function(dt)
-		if not window.Visible then return end
+		if not window.Visible or SPTS.uiBusy then return end
 		r1 = (r1 + dt * 70) % 360
 		grad.Rotation = r1
 		if PERF.EXTRA_RIM then
@@ -1182,7 +1292,8 @@ local navItems = {
 	{ "Wiki",       "wiki",       GAME_ICONS.rank, 451 },
 	{ "Players",    "players",    "👥", 514 },
 	{ "Logs",       "logs",       "📝", 577 },
-	{ "Settings",   "settings",   "⚙", 640 },   -- next tab = previous y + 63
+	{ "Webhook",    "webhook",    "🔔", 640 },
+	{ "Settings",   "settings",   "⚙", 703 },   -- next tab = previous y + 63
 }
 -- the SHOP tab is for Special users (= everyone now).
 -- The HUNT tab is there for everyone, but normal users need a Hunt key to open it (see HUNT KEY below).
@@ -1302,6 +1413,7 @@ local function setTab(name, instant)
 		return
 	end
 	currentTab = name
+	if not instant and SPTS.speedTest then pcall(SPTS.speedTest, "Tab " .. tostring(name), 0.8, false) end
 	for _, item in ipairs(navItems) do
 		local n, y = item[1], item[4]
 		local on = (n == name)
@@ -1813,6 +1925,12 @@ local HOP = (function()
 		end
 		return t
 	end
+	-- one Logs line at start: which version this is and why (the loader's flag), so "why am I Normal?" is easy to answer
+	task.spawn(function()
+		task.wait(2)
+		local why = SPTS.SPECIAL and "your UserId is in SPECIAL_IDS" or "your UserId is not in SPECIAL_IDS (top of the script)"
+		SPTS.log("info", ("Version: %s  |  account: %s  |  %s"):format(SPTS.SPECIAL and "Special" or "Normal", player.Name, why))
+	end)
 	local recent = loadRecent()
 	recent[game.JobId] = os.time()
 	pcall(Store.write, RECENT_FILE, HttpService:JSONEncode(recent))
@@ -1832,7 +1950,7 @@ if not game:IsLoaded() then game.Loaded:Wait() end
 local f = %q
 if isfile and readfile and isfile(f) and readfile(f) == "0" then return end
 task.wait(3)
-loadstring(game:HttpGet(%q))()
+loadstring(game:HttpGet(%q .. "?t=" .. os.time()))()   -- (the number makes the executor fetch a fresh copy, not a cached old one)
 ]]):format(game.PlaceId, STORE_DIR .. "/autoexec.txt", SCRIPT_URL))
 		return true
 	end
@@ -2347,7 +2465,12 @@ local TAB_SCRIPTS = {
 	-- ANTI REPORT: everything about staying safe from other players
 	{ name = "Anti Report", entries = (function()
 		local deathOn, avoidOn, ignoreFriends = false, false, true
-		local radius, resetMin, maxHops = 100, 10, 6
+		local radius, resetMin, maxHops, idleMin = 20, 10, 6, 5
+		-- true while the hub is grinding (Auto Train / Auto Kill / Auto Quest training). The two idles (after a player kill, after a staff
+		-- teleport) only happen then: when you are doing something by hand there is nothing to pause.
+		local function grinding()
+			return (SPTS.trainOn or SPTS.killOn or SPTS.huntActive or SPTS.currentSpot ~= nil) and true or false
+		end
 		local HOPS_FILE = "antireport_hops.txt"
 		local hopTimes, deaths, friendCache = {}, {}, {}
 		local readyAt = os.clock() + 6   -- after a hop the new server gets a few seconds to load before any check
@@ -2416,11 +2539,39 @@ local TAB_SCRIPTS = {
 			local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 			return hrp and hrp.Position
 		end
+		-- ROUND RADIUS: ON = a ball (3D distance: a player above or below you counts too). OFF = flat: sideways distance only,
+		-- and only players at about your height (within FLAT_HEIGHT studs up or down).
+		local roundOn = true
+		local FLAT_HEIGHT = 10
+		local function nearestIn(pos)   -- like nearestTo, but measured the way the Round Radius toggle says
+			local best, bestD
+			for _, pl in ipairs(Players:GetPlayers()) do
+				if pl ~= player and not isFriend(pl) then
+					local hrp = pl.Character and pl.Character:FindFirstChild("HumanoidRootPart")
+					if hrp then
+						local off = hrp.Position - pos
+						local d
+						if roundOn then d = off.Magnitude
+						elseif math.abs(off.Y) <= FLAT_HEIGHT then d = Vector3.new(off.X, 0, off.Z).Magnitude end
+						if d and (not bestD or d < bestD) then best, bestD = pl, d end
+					end
+				end
+			end
+			return best, bestD
+		end
+
+		-- Hop If Player Near Spot only works while the training is Body Toughness (this includes Body Chains and Death Grind)
+		SPTS.nearHopOk = function() return SPTS.mainTrain == "Body Toughness" end
 
 		-- called before the hub sends you to a spot: a player near it = hop instead of going
+		SPTS.antiNear = function(cf)   -- true when a player is within the Avoid Radius of this place (used to skip it when picking a random spot)
+			if not avoidOn or not SPTS.nearHopOk() or os.clock() < readyAt then return false end
+			local pl, d = nearestIn(cf.Position)
+			return pl ~= nil and d <= radius
+		end
 		SPTS.antiCheckSpot = function(cf)
-			if not avoidOn or os.clock() < readyAt then return false end
-			local pl, d = nearestTo(cf.Position)
+			if not avoidOn or not SPTS.nearHopOk() or os.clock() < readyAt then return false end
+			local pl, d = nearestIn(cf.Position)
 			if pl and d <= radius then
 				return safeHop(("%s is %d studs from the spot"):format(pl.Name, math.floor(d + 0.5)))
 			end
@@ -2431,15 +2582,69 @@ local TAB_SCRIPTS = {
 			while alive do
 				task.wait(1)
 				pcall(function()
-					if not avoidOn or os.clock() < readyAt then return end
+					if not avoidOn or not SPTS.nearHopOk() or os.clock() < readyAt then return end
 					local pos = (SPTS.lastSpotCF and os.clock() - (SPTS.lastSpotAt or -999) < 20) and SPTS.lastSpotCF.Position or myPos()
 					if not pos then return end
-					local pl, d = nearestTo(pos)
+					local pl, d = nearestIn(pos)
 					if pl and d <= radius then
 						safeHop(("%s is %d studs away"):format(pl.Name, math.floor(d + 0.5)))
 					end
 				end)
 			end
+		end)
+
+		-- HOP FOR ALL (test): a player inside the Avoid Radius AROUND YOU, whatever you are doing -> a pop-up says the hub would hop. It does NOT hop.
+		local hopAllOn = false
+		local hopAllGui, hopAllText
+		local function hopAllPopup(text)
+			if not hopAllGui then
+				hopAllGui = Instance.new("ScreenGui")
+				hopAllGui.Name = "WORSTHopAllPopup"
+				hopAllGui.ResetOnSpawn = false
+				hopAllGui.IgnoreGuiInset = true
+				hopAllGui.DisplayOrder = 2147483646
+				hopAllGui.Parent = record.guiHome or gui.Parent
+				local f = Instance.new("Frame")
+				f.AnchorPoint = Vector2.new(0.5, 0)
+				f.Position = UDim2.new(0.5, 0, 0, 70)
+				f.Size = UDim2.fromOffset(420, 64)
+				f.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+				f.BackgroundTransparency = 0.1
+				f.Parent = hopAllGui
+				local c = Instance.new("UICorner") c.CornerRadius = UDim.new(0, 14) c.Parent = f
+				local st = Instance.new("UIStroke") st.Color = Color3.fromRGB(230, 230, 230) st.Thickness = 2 st.Parent = f
+				hopAllText = Instance.new("TextLabel")
+				hopAllText.BackgroundTransparency = 1
+				hopAllText.Size = UDim2.new(1, -20, 1, 0)
+				hopAllText.Position = UDim2.fromOffset(10, 0)
+				hopAllText.Font = Enum.Font.GothamBold
+				hopAllText.TextSize = 15
+				hopAllText.TextWrapped = true
+				hopAllText.TextColor3 = Color3.new(1, 1, 1)
+				hopAllText.Parent = f
+			end
+			hopAllText.Text = text
+			hopAllGui.Enabled = true
+		end
+		task.spawn(function()
+			local wasNear = false
+			while alive do
+				task.wait(0.5)
+				pcall(function()
+					local pos = hopAllOn and os.clock() >= readyAt and myPos() or nil
+					local pl, d
+					if pos then pl, d = nearestIn(pos) end
+					if pl and d <= radius then
+						hopAllPopup(("%s is %d studs from you.\nThe hub WOULD hop now (test: it is not hopping)"):format(pl.Name, math.floor(d + 0.5)))
+						if not wasNear then SPTS.log("info", ("Hop for all (test): %s entered the radius (%d studs) - would hop"):format(pl.Name, math.floor(d + 0.5))) end
+						wasNear = true
+					else
+						if hopAllGui then hopAllGui.Enabled = false end
+						wasNear = false
+					end
+				end)
+			end
+			pcall(function() if hopAllGui then hopAllGui:Destroy() end end)
 		end)
 
 		-- deaths to players: the first one goes back to training, the second one (inside the reset time) hops
@@ -2467,9 +2672,14 @@ local TAB_SCRIPTS = {
 				deaths = keep
 				deaths[#deaths + 1] = now
 				if #deaths >= 2 then
+					SPTS.idleUntil = 0
 					safeHop("died to " .. who .. " twice")
+				elseif idleMin > 0 and grinding() then
+					-- stay where you respawn and do nothing for a while, then go on with what you were doing
+					SPTS.idleUntil = os.clock() + idleMin * 60
+					SPTS.log("info", ("Anti Report: died to %s (1 of 2) - idle where you respawn for %d min, then back to work"):format(who, idleMin))
 				else
-					SPTS.log("info", ("Anti Report: died to %s (1 of 2) - going back once"):format(who))
+					SPTS.log("info", ("Anti Report: died to %s (1 of 2) - %s"):format(who, (idleMin > 0 and not grinding()) and "not grinding, so no idle" or "going back once"))
 				end
 			end)
 		end
@@ -2497,11 +2707,210 @@ local TAB_SCRIPTS = {
 			end
 		end)
 
+		-- ANTI STAFF: you got moved a long way, the hub didn't do it and you didn't die = a staff member teleported you.
+		-- The hub stays completely still (idle) for the chosen time, then goes on with what it was doing.
+		local staffOn, staffMin, staffDist = false, 30, 0
+		do
+			local lastP, spawnedAt = nil, os.clock()
+			connect(player.CharacterAdded, function() lastP, spawnedAt = nil, os.clock() end)
+			connect(game:GetService("RunService").Heartbeat, function(dt)
+				local c = player.Character
+				local hrp = c and c:FindFirstChild("HumanoidRootPart")
+				local hm = c and c:FindFirstChildOfClass("Humanoid")
+				if not (hrp and hm) or hm.Health <= 0 then lastP = nil return end
+				local pos = hrp.Position
+				local prev = lastP
+				lastP = pos
+				if not staffOn or not prev or os.clock() - spawnedAt < 12 then return end
+				local d = (pos - prev).Magnitude
+				local expected = hrp.AssemblyLinearVelocity.Magnitude * math.min(dt, 0.2) * 1.5
+				if d > math.max(staffDist, SPTS.TP_LOG_MIN) and d > expected + 3 and os.clock() - (SPTS.lastHubTp or -999) > 2 and not SPTS.tpHeld() and grinding() and os.clock() - (SPTS.lastVPress or -999) > (SPTS.VTP_WINDOW or 15) then
+					SPTS.noTpUntil = os.clock() + staffMin * 60
+					SPTS.log("info", ("Anti Staff: moved %d studs by something else (not the hub, not a death) - not teleporting back for %d min, keeps training where you are"):format(math.floor(d), staffMin))
+				end
+			end)
+		end
+
+		-- SHOW AURA (under "Hop If Player Near Spot"): a grey, see-through circle with the Avoid Radius around you, only while Auto Train
+		-- or Auto Kill is working. Only you see it (the parts are made on your side). It follows the Avoid Radius slider.
+		local auraOn = false
+		local auraEntry
+		do
+			local RunService = game:GetService("RunService")
+			local GREY, LIGHT = Color3.fromRGB(120, 120, 120), Color3.fromRGB(190, 190, 190)
+			local N = 96
+			local folder = Instance.new("Folder")
+			folder.Name = "WORST_AvoidAura"
+			local disc = Instance.new("Part")
+			disc.Name = "Disc"
+			disc.Anchored, disc.CanCollide, disc.CanQuery, disc.CanTouch, disc.CastShadow = true, false, false, false, false
+			disc.Material = Enum.Material.SmoothPlastic
+			disc.Color = Color3.fromRGB(110, 110, 110)
+			disc.Shape = Enum.PartType.Cylinder
+			disc.Parent = folder
+			-- ROUND RADIUS ON: a see-through grey ball around you (the real shape of the check). OFF: only the flat circle.
+			local ball = Instance.new("Part")
+			ball.Name = "Ball"
+			ball.Anchored, ball.CanCollide, ball.CanQuery, ball.CanTouch, ball.CastShadow = true, false, false, false, false
+			ball.Material = Enum.Material.SmoothPlastic
+			ball.Color = Color3.fromRGB(130, 130, 130)
+			ball.Shape = Enum.PartType.Ball
+			ball.Transparency = 0.88
+			ball.Parent = folder
+			local embers = Instance.new("ParticleEmitter")
+			embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+			embers.LightEmission = 0.7
+			embers.Lifetime = NumberRange.new(2, 4)
+			embers.Speed = NumberRange.new(2, 5)
+			embers.Acceleration = Vector3.new(0, 1.5, 0)
+			embers.Drag = 0.5
+			embers.SpreadAngle = Vector2.new(25, 25)
+			embers.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+			embers.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, 0.2), NumberSequenceKeypoint.new(1, 1) })
+			embers.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(200, 200, 200)), ColorSequenceKeypoint.new(1, Color3.fromRGB(110, 110, 110)) })
+			embers.Shape = Enum.ParticleEmitterShape.Cylinder
+			embers.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+			embers.EmissionDirection = Enum.NormalId.Right   -- (the disc lies on its side: its Right face points up)
+			embers.Rate = 0
+			embers.Parent = disc
+			local segs, segCF, builtFor = {}, {}, nil
+			local function rebuild()
+				builtFor = radius
+				for _, sg in ipairs(segs) do sg:Destroy() end
+				table.clear(segs) table.clear(segCF)
+				local len = 2 * math.pi * radius / N * 1.08
+				local width = math.clamp(0.4 + radius * 0.01, 0.5, 3)
+				for k = 1, N do
+					local a = (k - 1) / N * 2 * math.pi
+					local sg = Instance.new("Part")
+					sg.Anchored, sg.CanCollide, sg.CanQuery, sg.CanTouch, sg.CastShadow = true, false, false, false, false
+					sg.Material = Enum.Material.Neon
+					sg.Size = Vector3.new(len, 0.35, width)
+					sg.Color = GREY
+					sg.Transparency = 0.25
+					sg.Parent = folder
+					segs[k] = sg
+					segCF[k] = CFrame.new(math.cos(a) * radius, 0, math.sin(a) * radius) * CFrame.Angles(0, -(a + math.pi / 2), 0)
+				end
+				disc.Size = Vector3.new(0.2, radius * 2, radius * 2)
+				embers.Rate = math.clamp(radius * 0.5, 8, 160)
+			end
+			table.insert(cleanupHooks, function() folder:Destroy() end)
+			local lastWhy = false
+			connect(RunService.RenderStepped, function()
+				local char = player.Character
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				-- the ring follows the Show Aura toggle only (no other conditions)
+				local why
+				if not auraOn then why = "Show Aura is off"
+				elseif not (hrp and hum and hum.Health > 0) then why = "you have no character right now" end
+				if why ~= lastWhy then
+					lastWhy = why
+					if auraOn then SPTS.log("info", why and ("Show Aura: hidden - " .. why) or ("Show Aura: showing (" .. radius .. " studs)")) end
+				end
+				if why then
+					if folder.Parent then folder.Parent = nil end
+					return
+				end
+				if builtFor ~= radius then rebuild() end
+				local down = hum.HipHeight + hrp.Size.Y / 2
+				local center = CFrame.new(hrp.Position - Vector3.new(0, down - 0.15, 0))
+				disc.CFrame = center * CFrame.Angles(0, 0, math.pi / 2)
+				ball.Size = Vector3.new(radius * 2, radius * 2, radius * 2)
+				ball.CFrame = CFrame.new(hrp.Position)
+				ball.Transparency = roundOn and (0.88 + math.sin(os.clock() * 1.6) * 0.02) or 1
+				disc.Transparency = 0.25 + math.sin(os.clock() * 1.6) * 0.03
+				local head = (os.clock() * 0.35) % 1   -- two lights spin around the ring
+				for k = 1, N do
+					local t = (k - 1) / N
+					local d1, d2 = (head - t) % 1, (head + 0.5 - t) % 1
+					local lit = math.max((1 - math.min(d1, d2) * 2.2) ^ 3, 0)
+					local sg = segs[k]
+					sg.CFrame = center * segCF[k]
+					sg.Transparency = 0.25 - 0.2 * lit
+					sg.Color = GREY:Lerp(LIGHT, lit * lit)
+				end
+				if folder.Parent ~= workspace then folder.Parent = workspace end
+			end)
+		end
+		auraEntry = {
+			type = "toggle", name = "Show Aura", icon = "🔵", default = false,
+			desc = "Shows a grey circle around you with the Avoid Radius, whenever this is on. Only you can see it.",
+			callback = function(v) auraOn = v == true end,
+		}
+		-- the row slides open under "Hop If Player Near Spot" while that toggle is on
+		task.spawn(function()
+			local shown, n = nil, 0
+			while alive do
+				pcall(function()
+					local row = auraEntry._row
+					if not row or shown == avoidOn then return end
+					local animate = shown ~= nil
+					shown = avoidOn
+					n += 1
+					local my = n
+					row.ClipsDescendants = true
+					local stk = row:FindFirstChildOfClass("UIStroke")
+					local TS = game:GetService("TweenService")
+					local function tw(o, props, t, style, dir)
+						TS:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props):Play()
+					end
+					if not animate then
+						row.Visible = avoidOn
+						row.Size = UDim2.fromOffset(1066, 84)
+						if stk then stk.Transparency = 0 end
+					elseif avoidOn then
+						row.Size = UDim2.fromOffset(1066, 0)
+						if stk then stk.Transparency = 1 end
+						row.Visible = true
+						tw(row, { Size = UDim2.fromOffset(1066, 84) }, 0.35, Enum.EasingStyle.Quint)
+						if stk then tw(stk, { Transparency = 0 }, 0.35) end
+					else
+						tw(row, { Size = UDim2.fromOffset(1066, 0) }, 0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+						if stk then tw(stk, { Transparency = 1 }, 0.18) end
+						task.delay(0.24, function() if my == n and row.Parent then row.Visible = false end end)
+					end
+				end)
+				task.wait(0.3)
+			end
+		end)
+
 		return {
 			{
+				type = "toggle", name = "Anti Staff", icon = "🕵", default = false,
+				desc = "If something moves you far away and it wasn't the hub and you didn't die, a staff member probably did it: the hub keeps equipping and training as before but does NOT teleport you back for the Staff Idle Time (so it looks natural).",
+				callback = function(v) staffOn = v == true end,
+			},
+			{
+				type = "slider", name = "Staff Idle Time", icon = "⏳", min = 5, max = 120, default = 30, step = 5, suffix = " min",
+				desc = "How long the hub does not teleport you back after a staff teleport (it keeps training where you are).",
+				callback = function(v) staffMin = tonumber(v) or staffMin end,
+			},
+			{
+				type = "slider", name = "Staff Teleport Distance", icon = "📏", min = 0, max = 10000, default = 0, step = 5, suffix = " studs",
+				desc = "How far you must be moved in one moment to count as a staff teleport. 0 = any teleport that wasn't the hub or the V key (moves under 5 studs are always ignored).",
+				callback = function(v) staffDist = tonumber(v) or staffDist end,
+			},
+			{
+				type = "button", name = "Cancel Idle", icon = "⏹", btnText = "Cancel", noSave = true,
+				desc = "Ends the waiting from Anti Report / Anti Staff right now: the hub goes back to work and teleports again.",
+				run = function()
+					local was = SPTS.idleLeft() > 0 or SPTS.noTpLeft() > 0
+					SPTS.idleUntil, SPTS.noTpUntil = 0, 0
+					SPTS.log("info", was and "Anti Report: waiting cancelled - back to work" or "Anti Report: nothing was waiting")
+					return true
+				end,
+			},
+			{
 				type = "toggle", name = "Hop After 2 Player Deaths", icon = "💀", default = false,
-				desc = "Die to a player once: you go back to training. Die to a player again within the reset time: the hub hops servers (same Server Count).",
+				desc = "Die to a player once: you idle where you respawn (see Idle After Player Death), then go on. Die to a player again within the reset time: the hub hops servers (same Server Count).",
 				callback = function(v) deathOn = v == true; table.clear(deaths) end,
+			},
+			{
+				type = "slider", name = "Idle After Player Death", icon = "🧘", min = 0, max = 15, default = 5, step = 1, suffix = " min",
+				desc = "After a player kills you: stay where you respawn and do nothing for this long (no moving, no training, no Auto Kill), then go on. 0 = go back right away.",
+				callback = function(v) idleMin = tonumber(v) or idleMin end,
 			},
 			{
 				type = "slider", name = "Death Reset Time", icon = "⏱", min = 1, max = 60, default = 10, step = 1, suffix = " min",
@@ -2510,13 +2919,24 @@ local TAB_SCRIPTS = {
 			},
 			{
 				type = "toggle", name = "Hop If Player Near Spot", icon = "🏃", default = false,
-				desc = "If a player is near the training spot you are going to (or at), the hub hops servers instead.",
+				desc = "If a player is near the training spot you are going to (or at), the hub hops servers instead. Only while training Body Toughness (Body Chains / Death Grind too).",
 				callback = function(v) avoidOn = v == true end,
 			},
+			auraEntry,
 			{
-				type = "slider", name = "Avoid Radius", icon = "📏", min = 20, max = 300, default = 100, step = 5, suffix = " studs",
+				type = "slider", name = "Avoid Radius", icon = "📏", min = 20, max = 1000, default = 20, step = 5, suffix = " studs",
 				desc = "How close a player has to be to the spot. Watch Nearest Player below to pick a good number.",
 				callback = function(v) radius = tonumber(v) or radius end,
+			},
+			{
+				type = "toggle", name = "Round Radius", icon = "🔵", default = true,
+				desc = "ON: a round ball - a player above or below you counts too. OFF: flat - only players at about your height (10 studs up or down) inside the radius count. Used by Hop If Player Near Spot and Hop for all.",
+				callback = function(v) roundOn = v == true end,
+			},
+			{
+				type = "toggle", name = "Hop for all (Test)", icon = "🚪", default = false,
+				desc = "TEST ONLY. Whatever you are doing, if a player comes inside the Avoid Radius around you, a pop-up says the hub would hop. It does NOT hop. The pop-up goes away when they leave the radius.",
+				callback = function(v) hopAllOn = v == true end,
 			},
 			{
 				type = "toggle", name = "Ignore Friends", icon = "🤝", default = true,
@@ -2727,11 +3147,372 @@ local TAB_SCRIPTS = {
 }
 
 
+-- Settings page order: Ui, General, Anti Report, Servers (General and Servers swapped)
+do
+	local pgs, iG, iS = TAB_SCRIPTS.Settings.pages, nil, nil
+	for i, pg in ipairs(pgs) do
+		if pg.name == "General" then iG = i elseif pg.name == "Servers" then iS = i end
+	end
+	if iG and iS then pgs[iG], pgs[iS] = pgs[iS], pgs[iG] end
+end
+
 -- the SERVERS page (Settings) is for Special users only
 if not SPTS.SPECIAL then
 	for i, pg in ipairs(TAB_SCRIPTS.Settings.pages) do
 		if pg.name == "Servers" then table.remove(TAB_SCRIPTS.Settings.pages, i) break end
 	end
+end
+
+------------------------------------------------------------------ WEBHOOK (Webhook tab > Discord)
+-- (Sinstick: the author's "Website" / phone dashboard page is left out - nothing is sent to spts.worst.homes)
+do
+	---------------------------------------------------------------- WEBHOOK > Discord
+	-- Sends SHORT digests to the Discord webhook link YOU paste (nowhere else). Events are counted and sent together,
+	-- like "died at training area - 10x". The link stays on this computer (webhook_<UserId>.json), never goes to the phone dashboard.
+	local DISCORD_PAGE
+	do
+		local WH = { url = nil, on = {}, every = 5, sumEvery = 30, counts = {}, order = {}, lastSend = os.clock(), lastSum = os.clock(), busy = false,
+			one = true, editEvery = 30, logsOn = false, msgs = {}, total = {}, since = os.time(), sig = {}, alert = nil, lastEdit = 0 }   -- one = edit ONE message instead of sending new ones
+		local WFILE = "webhook_" .. tostring(player.UserId) .. ".json"
+		local statusEntry, urlEntry
+		local WH_AVATAR = "https://branition.com/assets/img/users/logos/20729-FT3DVof.webp"   -- the W picture of the webhook. Empty = Discord uses the picture set on the webhook itself.
+		local NO_URL = "No webhook link yet. Paste your Discord webhook link in the box below."
+
+		local function setStatus(text)
+			if statusEntry and statusEntry._desc then statusEntry._desc.Text = text end
+		end
+		-- only real Discord webhook links are accepted (the query part is cut off)
+		local function cleanUrl(u)
+			u = tostring(u or ""):gsub("%s", ""):gsub("%?.*$", "")
+			for _, host in ipairs({ "discord%.com", "discordapp%.com" }) do
+				local rest = u:match("^https://" .. host .. "/api/webhooks/(.+)$") or u:match("^https://[%w]+%." .. host .. "/api/webhooks/(.+)$")
+				if rest and rest:match("^%d+/[%w_%-]+$") then return u end
+			end
+			return nil
+		end
+		local function saveUrl()
+			pcall(Store.write, WFILE, HttpService:JSONEncode({ url = WH.url, msgs = WH.msgs }))
+		end
+		do
+			local raw = Store.read(WFILE)
+			local ok, d = pcall(function() return raw and HttpService:JSONDecode(raw) end)
+			if ok and type(d) == "table" and cleanUrl(d.url) then
+				WH.url = cleanUrl(d.url)
+				if type(d.msgs) == "table" then WH.msgs = { main = tostring(d.msgs.main or "") ~= "" and tostring(d.msgs.main) or nil, logs = tostring(d.msgs.logs or "") ~= "" and tostring(d.msgs.logs) or nil } end   -- (the messages this hub edits)
+			end
+		end
+
+		-- one POST to the user's webhook. returns ok, message, retryLater
+		local function sendRaw(embed)   -- embed = { desc, color, footer }
+			if not WH.url then return false, NO_URL end
+			local req = (syn and syn.request) or http_request or request or (http and http.request) or (fluxus and fluxus.request)
+			if not req then return false, "This executor can't send web requests." end
+			local ok, res = pcall(req, {
+				Url = WH.url, Method = "POST", Headers = { ["Content-Type"] = "application/json" },
+				Body = HttpService:JSONEncode({
+					username = "WORST - SPTS", avatar_url = (WH_AVATAR ~= "" and WH_AVATAR or nil), allowed_mentions = { parse = {} },
+					embeds = { {
+						author = { name = player.Name },
+						description = tostring(embed.desc or ""):sub(1, 1900),
+						color = embed.color or 0x8A8D93,
+						footer = { text = "WORST - SPTS  |  " .. tostring(embed.footer or "") },
+						timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ"),
+					} },
+				}),
+			})
+			if not ok then return false, "No connection to Discord.", true end
+			local code = type(res) == "table" and tonumber(res.StatusCode) or 0
+			if code == 200 or code == 204 then return true end
+			if code == 429 then return false, "Discord says slow down - will try again.", true end
+			if code == 404 or code == 401 then return false, "Discord doesn't know this webhook (deleted?). Paste a new link." end
+			return false, "Discord said " .. tostring(code) .. ".", true
+		end
+
+		-- EDIT MODE: one web call. returns status code, body text, error text
+		local function httpReq(method, url, tbl)
+			local req = (syn and syn.request) or http_request or request or (http and http.request) or (fluxus and fluxus.request)
+			if not req then return 0, nil, "This executor can't send web requests." end
+			local ok, res = pcall(req, { Url = url, Method = method, Headers = { ["Content-Type"] = "application/json" }, Body = HttpService:JSONEncode(tbl) })
+			if not ok then return 0, nil, "No connection to Discord." end
+			return (type(res) == "table" and tonumber(res.StatusCode) or 0), (type(res) == "table" and res.Body or nil), nil
+		end
+		-- edits the message saved under `key` ("main" / "logs"); posts a new one first when there is none (or it was deleted)
+		local function putEmbed(key, embed)
+			if not WH.url then return false, NO_URL end
+			local id = WH.msgs[key]
+			if id then
+				local code, _, err = httpReq("PATCH", WH.url .. "/messages/" .. id, { embeds = { embed }, allowed_mentions = { parse = {} } })
+				if err then return false, err, true end
+				if code == 200 then return true end
+				if code == 429 then return false, "Discord says slow down - will try again.", true end
+				if code == 404 then WH.msgs[key] = nil saveUrl()   -- the message was deleted: a new one is posted below
+				else return false, "Discord said " .. tostring(code) .. ".", true end
+			end
+			local code, body, err = httpReq("POST", WH.url .. "?wait=true", {
+				username = "WORST - SPTS", avatar_url = (WH_AVATAR ~= "" and WH_AVATAR or nil), allowed_mentions = { parse = {} }, embeds = { embed } })
+			if err then return false, err, true end
+			if code == 200 then
+				local ok, d = pcall(function() return HttpService:JSONDecode(body) end)
+				if ok and type(d) == "table" and d.id then WH.msgs[key] = tostring(d.id) saveUrl() end
+				return true
+			end
+			if code == 429 then return false, "Discord says slow down - will try again.", true end
+			if code == 404 or code == 401 then return false, "Discord doesn't know this webhook (deleted?). Paste a new link." end
+			return false, "Discord said " .. tostring(code) .. ".", true
+		end
+
+		local function add(label)
+			WH.total[label] = (WH.total[label] or 0) + 1   -- (running totals for the edited message)
+			if label == "killed by a player" or label == "safety hop" then WH.alert = { 0xED4245, "Anti Report", os.clock() }
+			elseif label == "staff teleport" then WH.alert = { 0xFAA61A, "Anti Staff", os.clock() }
+			elseif label == "main quest finished" then WH.alert = { 0x57F287, "Main Quest", os.clock() } end
+			if WH.one then return end
+			if WH.counts[label] == nil then WH.counts[label] = 0 table.insert(WH.order, label) end
+			WH.counts[label] += 1
+		end
+		local function summaryLine()
+			local out = {}
+			if SPTS.getTokens then
+				local ok, v = pcall(SPTS.getTokens)
+				if ok and type(v) == "number" then out[#out + 1] = "Tokens **" .. SPTS.fmt(v) .. "**" end
+			end
+			local S, doing = FX.Status, {}
+			for i = 1, math.min(2, #S.order) do
+				local tx = S.text[S.order[i]]
+				if tx then doing[#doing + 1] = tostring(tx):sub(1, 60) end
+			end
+			if #doing > 0 then out[#out + 1] = "Doing **" .. table.concat(doing, " | ") .. "**" end
+			return #out > 0 and table.concat(out, "\n") or nil
+		end
+		-- the ONE status message (edited again and again): what you train, tokens, what the hub does, and the running totals
+		local function groupLine(labels)
+			local out = {}
+			for _, l in ipairs(labels) do
+				local n = WH.total[l]
+				if n and n > 0 then out[#out + 1] = ("%s **x%d**"):format(l:sub(1, 1):upper() .. l:sub(2), n) end
+			end
+			return #out > 0 and table.concat(out, "\n") or nil
+		end
+		local function buildMain()
+			local top = {}
+			local train = SPTS.mainShown or SPTS.mainTrain
+			if train then top[#top + 1] = "Training **" .. tostring(train) .. "**" end
+			local sl = summaryLine()
+			if sl then top[#top + 1] = sl end
+			local fields = {}
+			local function fld(name, labels)
+				local v = groupLine(labels)
+				if v then fields[#fields + 1] = { name = name, value = v, inline = true } end
+			end
+			fld("Deaths", { "died at training area", "died while hunting", "killed by a player" })
+			fld("Hunt", { "hunt kills" })
+			fld("Quests", { "quest finished", "main quest finished" })
+			fld("Anti / hops", { "safety hop", "staff teleport", "server hop" })
+			fld("Problems", { "problems" })
+			if #fields == 0 then fields[1] = { name = "Events", value = "Nothing yet this session.", inline = false } end
+			local color, label = 0x8A8D93, "live status"
+			if WH.alert and os.clock() - WH.alert[3] < 600 then color, label = WH.alert[1], WH.alert[2] end
+			local desc = table.concat(top, "\n")
+			return {
+				author = { name = player.Name }, title = "WORST Hub - live status", description = desc:sub(1, 1900), color = color, fields = fields,
+				footer = { text = "WORST - SPTS  |  " .. label .. "  |  since " .. os.date("%H:%M", WH.since) },
+				timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ"),
+			}, desc .. HttpService:JSONEncode(fields)
+		end
+		local function editNow()
+			if WH.busy or not WH.url then return end
+			WH.busy = true
+			local gap = os.clock() - WH.lastEdit
+			if gap < 2 then task.wait(2 - gap) end   -- (Discord allows about 5 edits per 2 seconds)
+			local embed, sig = buildMain()
+			if WH.sig.main ~= sig or not WH.msgs.main then
+				local ok, msg = putEmbed("main", embed)
+				if ok then WH.sig.main = sig setStatus("Status message updated at " .. os.date("%H:%M") .. ".")
+				else setStatus(msg or "Couldn't send.") end
+			end
+			WH.lastEdit = os.clock()
+			WH.busy = false
+		end
+		-- the LOGS message: the newest log lines that fit (older ones drop off)
+		local logsBusy = false
+		local function editLogs()
+			if logsBusy or not WH.url then return end
+			local L = SPTS.logs or {}
+			local last = L[#L]
+			local sig = tostring(#L) .. "|" .. tostring(last and last.t) .. "|" .. tostring(last and last.text)
+			if WH.sig.logs == sig and WH.msgs.logs then return end
+			logsBusy = true
+			local lines, size = {}, 0
+			for i = #L, 1, -1 do
+				local e = L[i]
+				local line = (os.date("%H:%M:%S", e.t) .. " " .. (tostring(e.text):gsub("```", "'"))):sub(1, 140)
+				if size + #line + 1 > 3800 then break end
+				lines[#lines + 1] = line
+				size += #line + 1
+			end
+			local ok = putEmbed("logs", {
+				author = { name = player.Name }, title = "Latest logs", description = "```\n" .. table.concat(lines, "\n") .. "\n```", color = 0x8A8D93,
+				footer = { text = "WORST - SPTS  |  newest first, older lines drop off" }, timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ"),
+			})
+			if ok then WH.sig.logs = sig end
+			logsBusy = false
+		end
+
+		local function flush(force)
+			if WH.one then   -- edit mode: events (hop, staff teleport) update the one message right away
+				if force then task.spawn(editNow) end
+				return
+			end
+			if WH.busy or not WH.url then return end
+			local sumDue = WH.on.summary and (os.clock() - WH.lastSum >= WH.sumEvery * 60)
+			if #WH.order == 0 and not sumDue then return end
+			WH.busy = true
+			local counts, order = WH.counts, WH.order
+			WH.counts, WH.order = {}, {}
+			local lines, has = {}, {}
+			for _, label in ipairs(order) do
+				has[label] = true
+				lines[#lines + 1] = ("%s **x%d**"):format(label:sub(1, 1):upper() .. label:sub(2), counts[label])
+			end
+			local color, footer = 0x8A8D93, ("last %d min"):format(WH.every)   -- grey = a normal digest
+			if has["main quest finished"] then color = 0x57F287 end            -- green
+			if sumDue then
+				local sl = summaryLine()
+				if sl then
+					lines[#lines + 1] = ""
+					lines[#lines + 1] = sl
+					color, footer = 0x57F287, "summary"
+				end
+			end
+			if has["killed by a player"] or has["safety hop"] then color, footer = 0xED4245, "Anti Report" end   -- red
+			if has["staff teleport"] then color, footer = 0xFAA61A, "Anti Staff" end                              -- amber
+			local ok, msg, retry = sendRaw({ desc = table.concat(lines, "\n"), color = color, footer = footer })
+			if ok then
+				WH.lastSend = os.clock()
+				if sumDue then WH.lastSum = os.clock() end
+				setStatus("Last message sent at " .. os.date("%H:%M") .. ".")
+			else
+				if retry then   -- keep the counts and try again at the next round
+					for _, label in ipairs(order) do
+						if WH.counts[label] == nil then WH.counts[label] = 0 table.insert(WH.order, label) end
+						WH.counts[label] += counts[label]
+					end
+				end
+				WH.lastSend = os.clock()
+				setStatus(msg or "Couldn't send.")
+			end
+			WH.busy = false
+		end
+
+		table.insert(SPTS.logListeners, function(e)
+			if not WH.url then return end
+			local t, on = tostring(e.text), WH.on
+			if e.kind == "death" and t:sub(1, 8) == "You died" then
+				local killer = t:match("^You died %- killed by (.+)$")
+				if killer and Players:FindFirstChild(killer) and on.pk then add("killed by a player")
+				elseif on.died then add(SPTS.huntActive and "died while hunting" or "died at training area") end
+			elseif t:sub(1, 20) == "Anti Report: hopping" then
+				if on.safety then add("safety hop") task.spawn(flush, true) end   -- sent now: the hop ends this server
+			elseif t:sub(1, 11) == "Anti Staff:" then
+				if on.staff then add("staff teleport") task.spawn(flush, true) end
+			elseif t:sub(1, 10) == "Server hop" then
+				if on.hop and not t:find("(Anti Report)", 1, true) then add("server hop") task.spawn(flush, true) end
+			elseif t:sub(1, 9) == "Finished " and t:find(" Quest: ", 1, true) then
+				if t:sub(1, 14) == "Finished Main " then if on.mainq then add("main quest finished") end
+				elseif on.quest then add("quest finished") end
+			elseif t:sub(1, 9) == "Killed a " then
+				if on.hunt then add("hunt kills") end
+			elseif e.kind == "info" and on.err and (t:find("didn't work", 1, true) or t:find("Couldn't", 1, true) or t:find("can't", 1, true)) then
+				add("problems")
+			end
+		end)
+
+		task.spawn(function()
+			task.wait(4)
+			pcall(function() if urlEntry._setText and WH.url then urlEntry._setText(WH.url) end end)
+			setStatus(WH.url and "Ready. Pick what to send with the switches below." or NO_URL)
+			local lastLogs = 0
+			while alive do
+				task.wait(5)
+				if WH.url then
+					if WH.one then
+						if os.clock() - WH.lastEdit >= WH.editEvery then pcall(editNow) end
+					elseif os.clock() - WH.lastSend >= WH.every * 60 then pcall(flush, false) end
+					if WH.logsOn and os.clock() - lastLogs >= 60 then lastLogs = os.clock() pcall(editLogs) end
+				end
+			end
+		end)
+
+		local function tog(key, name, icon, desc)
+			return { type = "toggle", name = name, icon = icon, default = false, desc = desc, callback = function(on) WH.on[key] = on == true end }
+		end
+		statusEntry = { type = "info", name = "Status", icon = "📨", desc = WH.url and "Ready. Pick what to send with the switches below." or NO_URL }
+		urlEntry = {
+			type = "input", name = "Webhook Link", icon = "🔗", noSave = true, placeholder = "https://discord.com/api/webhooks/...",
+			desc = "Discord: Server Settings > Integrations > Webhooks > Copy URL. Paste it here, then press Enter. Kept on this computer only.",
+			callback = function(text)
+				text = tostring(text or ""):gsub("%s", "")
+				if text == "" then WH.url = nil saveUrl() setStatus(NO_URL) return end
+				local u = cleanUrl(text)
+				if not u then setStatus("That isn't a Discord webhook link. It starts with https://discord.com/api/webhooks/") return end
+				WH.url = u WH.msgs, WH.sig = {}, {} saveUrl()   -- (a new link: the old messages are not its own)
+				WH.lastSend = os.clock()
+				setStatus("Link saved. Press Send Test to check it.")
+			end,
+		}
+		DISCORD_PAGE = { name = "Discord", entries = {
+			statusEntry,
+			urlEntry,
+			{
+				type = "button", name = "Send Test", icon = "✉", btnText = "Send", noSave = true,
+				desc = "Sends one short test message to your webhook.",
+				run = function()
+					local ok, msg = sendRaw({ desc = "Test message - it works", color = 0x5865F2, footer = "test" })
+					setStatus(ok and ("Test sent at " .. os.date("%H:%M") .. ".") or (msg or "Couldn't send."))
+					return ok
+				end,
+			},
+			{
+				type = "toggle", name = "Edit One Message", icon = "📝", default = true,
+				desc = "Instead of sending a new message each time, ONE status message edits itself (training, tokens, running totals). The switches below pick what is counted. Off = the old way: new digest messages.",
+				callback = function(on) WH.one = on == true end,
+			},
+			{
+				type = "slider", name = "Edit Every", icon = "🔄", min = 10, max = 120, default = 30, step = 5,
+				desc = "How often the one message is edited (only if something changed). Hops and staff teleports edit it right away.",
+				format = function(v) return tostring(math.floor(v)) .. " sec" end,
+				callback = function(v) WH.editEvery = tonumber(v) or 30 end,
+			},
+			{
+				type = "toggle", name = "Logs Message", icon = "📜", default = false,
+				desc = "A second message that edits itself every minute with the newest log lines. It is too long for the status message, so it has its own.",
+				callback = function(on) WH.logsOn = on == true end,
+			},
+			tog("died", "Died", "💀", "Counts your deaths: \"died at training area - 3x\" or \"died while hunting - 2x\"."),
+			tog("pk", "Killed By A Player", "⚔", "Counts the deaths where another player killed you."),
+			tog("safety", "Safety Hop", "🛡", "Anti Report hopped servers. Sent right away."),
+			tog("staff", "Staff Teleport", "🕵", "Anti Staff saw a teleport that wasn't yours. Sent right away."),
+			tog("hop", "Server Hop", "🔀", "Normal server hops (Auto Server Hop / Hop Now). Sent right away."),
+			tog("quest", "Quest Finished", "📜", "Counts finished quests (Daily / Weekly / ...)."),
+			tog("mainq", "Main Quest Finished", "⭐", "Counts finished Main Quests."),
+			tog("hunt", "Hunt Kills", "👊", "Counts the NPCs Auto Kill killed."),
+			tog("err", "Problems", "⚠", "Counts the \"didn't work / can't\" lines from the Logs. Details stay in Logs."),
+			tog("summary", "Status Summary", "📊", "Adds one line with your tokens and what the hub is doing (how often: Summary Every)."),
+			{
+				type = "slider", name = "Send Every", icon = "⏱", min = 1, max = 60, default = 5, step = 1,
+				desc = "How often the counted lines are sent together. Nothing happened = nothing is sent.",
+				format = function(v) return tostring(math.floor(v)) .. " min" end,
+				callback = function(v) WH.every = tonumber(v) or 5 end,
+			},
+			{
+				type = "slider", name = "Summary Every", icon = "⏳", min = 5, max = 180, default = 30, step = 5,
+				desc = "How often the Status Summary line is added (needs Status Summary on).",
+				format = function(v) return tostring(math.floor(v)) .. " min" end,
+				callback = function(v) WH.sumEvery = tonumber(v) or 30 end,
+			},
+		} }
+	end
+	TAB_SCRIPTS.Webhook = { pages = { DISCORD_PAGE } }
 end
 
 -- MOVE METHOD (Settings > General): how the hub moves you when IT sends you somewhere (Auto Train spots, Hunt, Reputation,
@@ -3045,7 +3826,7 @@ end
 -- on BEFORE the take-off, off after the move (and the landing). Death Grind: every trip (to the rest spot and back) is covered.
 -- SPTS.coverMoves = false switches it off. It sits under the hub window, like the Black Screen. Safety: it never stays more than 90 s.
 do
-	SPTS.coverMoves = false
+	SPTS.coverMoves = false   -- (off for now; true = the black screen around moves)
 	local cover, token = nil, 0
 	function SPTS.coverOn(maxSecs)   -- maxSecs = the safety time (default 90 s; Hunt asks for longer)
 		if not (SPTS.coverMoves and alive) then return end
@@ -3366,7 +4147,7 @@ do
 
 			-- Teleports you to the spot when you are further away than SPOT_RADIUS.
 			local function keepAtSpot(spot)
-				if SPTS.tpHeld() then return end   -- (just respawned: wait, see RESPAWN_HOLD)
+				if SPTS.tpBlocked() then return end   -- (just respawned: wait, see RESPAWN_HOLD)
 				SPTS.lastSpotCF, SPTS.lastSpotAt = spot, os.clock()   -- (Anti Report looks at this spot)
 				if SPTS.antiCheckSpot and SPTS.antiCheckSpot(spot) then return end   -- a player is at that spot: hopping instead
 				local char = player.Character
@@ -3384,13 +4165,13 @@ do
 						if SPTS.ensureFly then
 							SPTS.ensureFly(10)
 							hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-							if not hrp or SPTS.tpHeld() then return end   -- (died / respawned meanwhile)
+							if not hrp or SPTS.tpBlocked() then return end   -- (died / respawned meanwhile)
 						end
 						-- ALWAYS FLY OFF: one jump first, the teleport happens in the air
 						if not SPTS.flyAlways and SPTS.jumpOnce then
 							SPTS.jumpOnce()
 							hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
-							if not hrp or SPTS.tpHeld() then SPTS.flyHoldUntil = 0 return end
+							if not hrp or SPTS.tpBlocked() then SPTS.flyHoldUntil = 0 return end
 						end
 						hrp.AssemblyLinearVelocity = Vector3.zero
 						SPTS.moveTo("Auto Train spot", hrp, spot, false)
@@ -3414,6 +4195,30 @@ do
 				end
 			end
 
+			-- JUMPED OUT OF THE SPOT: the jump / take-off to enter the flight state can throw you out of a small area (Body Toughness,
+			-- Psychic). Called a moment after every take-off: if you are further from the spot than its leash, you are put back at once
+			-- (not only at the next 1-5 s check). Only when you train at a spot (not "where you are").
+			local lastJumpFix = 0
+			function SPTS.fixAfterJump()
+				local spot = spotCF
+				local cs = SPTS.currentSpot
+				if not spot or not cs or cs.name == "where you are" then return end
+				if SPTS.tpBlocked() or SPTS.idleLeft() > 0 then return end
+				if SPTS.antiCheckSpot and SPTS.antiCheckSpot(spot) then return end
+				local char = player.Character
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				local hrp = char and char:FindFirstChild("HumanoidRootPart")
+				if not (hrp and hum and hum.Health > 0) then return end
+				local far = (hrp.Position - spot.Position).Magnitude
+				if far <= (leashOf[spot] or SPOT_RADIUS) then return end
+				hrp.AssemblyLinearVelocity = Vector3.zero
+				SPTS.moveTo("Auto Train spot", hrp, spot, false)
+				if os.clock() - lastJumpFix > 20 then
+					lastJumpFix = os.clock()
+					SPTS.log("info", ("The jump to fly threw you %d studs out of %s - moved back"):format(math.floor(far), tostring(cs.name)))
+				end
+			end
+
 			-- your health as 0..1 (+ humanoid, character), or nil
 			local function hpInfo()
 				local char = player.Character
@@ -3426,8 +4231,17 @@ do
 			local function spotStep(mode, force)
 				SPTS.dgRest = false   -- (true only while Death Grind rests at the lower spot: the hub stays in the air until the death spot)
 				-- just respawned: do nothing for RESPAWN_HOLD seconds, then go to the right spot right away
-				if SPTS.tpHeld() then
-					FX.Status.set("equip", "Respawned - waiting a moment before moving")
+				-- (Fist Weight does not wait for the respawn hold: it needs no move. Anti Report idle / Anti Staff still hold it)
+				if SPTS.tpBlocked() and not (SPTS.fwActive and SPTS.fwActive() and SPTS.idleLeft() <= 0 and SPTS.noTpLeft() <= 0) then
+					local left = SPTS.idleLeft()
+					if left > 0 then
+						FX.Status.set("equip", ("Idle after a player killed you - back to work in %d:%02d"):format(left // 60, math.floor(left % 60)))
+					elseif SPTS.noTpLeft() > 0 then
+						local nl = SPTS.noTpLeft()
+						FX.Status.set("equip", ("Staff teleport - not going back to the spot for %d:%02d"):format(nl // 60, math.floor(nl % 60)))
+					else
+						FX.Status.set("equip", "Respawned - waiting a moment before moving")
+					end
 					return
 				end
 				if SPTS.afterRespawn then SPTS.afterRespawn, force = false, true end
@@ -3468,7 +4282,7 @@ do
 					SPTS.belowMin = mode
 					atIdx, spotCF = nil, belowAnchor
 					local tick = tickDamage(hum)
-					if tick > 0 and hum.Health <= tick * TICKS_LEFT and hrp and belowAnchor and not SPTS.tpHeld() then
+					if tick > 0 and hum.Health <= tick * TICKS_LEFT and hrp and belowAnchor and not SPTS.tpBlocked() then
 						-- about to die: back to where training started
 						hrp.AssemblyLinearVelocity = Vector3.zero
 						SPTS.moveTo("Auto Train back to start", hrp, belowAnchor, false)
@@ -3517,14 +4331,16 @@ do
 					if changed then lastHealth, ticks = nil, {} end   -- new spot: count its ticks from scratch
 					local tick = tickDamage(hum)
 					atIdx, healing = want, false
-					spotCF = list[want].cf
+					local pickCF = SPTS.rollSpot(list[want], changed or force)
+					leashOf[pickCF] = leashOf[pickCF] or leashOf[list[want].cf]
+					spotCF = pickCF
 					SPTS.currentSpot = { mode = mode, name = list[want].name }
 					logMove(mode, list[want].name, resting and "resting after a death" or "rest over / Death Grind target", sa, list[tgt].name)
 					SPTS.dgRest = resting == true
 					local every = ((leashOf[list[want].cf] or SPOT_RADIUS) < 15) and TIGHT_CHECK or SPOT_CHECK
 					if changed or force or os.clock() - lastSpotCheck >= every then
 						lastSpotCheck = os.clock()
-						pcall(keepAtSpot, list[want].cf)
+						pcall(keepAtSpot, pickCF)
 					end
 					if not SPTS.MODE_STAT[mode] then
 						if resting then
@@ -3606,7 +4422,9 @@ do
 				local changed = want ~= atIdx
 				if changed then lastHealth, ticks = nil, {} end   -- new spot: measure its ticks from scratch
 				atIdx = want
-				spotCF = list[want].cf
+				local pickCF = SPTS.rollSpot(list[want], changed or force)
+				leashOf[pickCF] = leashOf[pickCF] or leashOf[list[want].cf]
+				spotCF = pickCF
 				SPTS.currentSpot = { mode = mode, name = list[want].name }
 				logMove(mode, list[want].name, healing and "healing" or (want == target and "best spot for your stat" or "held back"), sa, list[target].name)
 				local every = ((leashOf[list[want].cf] or SPOT_RADIUS) < 15) and TIGHT_CHECK or SPOT_CHECK
@@ -3616,12 +4434,12 @@ do
 						if char:FindFirstChild("HumanoidRootPart") then
 							respawnTp = false
 							lastSpotCheck = os.clock()
-							pcall(keepAtSpot, list[want].cf)
+							pcall(keepAtSpot, pickCF)
 						end
 					end
 				elseif changed or force or os.clock() - lastSpotCheck >= every then
 					lastSpotCheck = os.clock()
-					pcall(keepAtSpot, list[want].cf)
+					pcall(keepAtSpot, pickCF)
 				end
 
 				if not SPTS.MODE_STAT[mode] then
@@ -3936,6 +4754,7 @@ do
 			local lastTakeoff = 0
 			local failed, flyBlockedUntil = 0, 0   -- take-offs in a row that didn't fly; after 3 the hub waits 5 minutes
 			local function takeOff(hum, noBlock)   -- noBlock = used by "fly before moving": no 5-minute block, just try again
+				if SPTS.idleLeft() > 0 then return false end   -- (idle = completely still)
 				ensureSlow()   -- (Always Walk: slow first, then the jump)
 				lastTakeoff = os.clock()
 				SPTS.flyHoldUntil = os.clock() + 3   -- (hands stay empty until flying, max 3 s)
@@ -4106,6 +4925,7 @@ do
 					task.wait(0.3)
 					local ok = pcall(function()
 						if flyBusy then return end   -- ("fly before moving" is taking off right now)
+						if SPTS.idleLeft() > 0 then return end   -- (Anti Report / Anti Staff idle: no take-off, no landing, nothing)
 						local jf, pp = sptsStat("JF"), sptsStat("PP")
 						-- Fly needs 10K Jump Force (the game's message) and 10K Psychic Power (the SPTS wiki)
 						local psyCase = (SPTS.flyPsy and SPTS.psyBelowAt and os.clock() - SPTS.psyBelowAt < 3) and true or false
@@ -4170,6 +4990,12 @@ do
 							SPTS.flyWhy = "taking off"
 							takeOff(hum)
 							notSince = nil
+							task.spawn(function()   -- (the jump can fly you out of the area: check a few times while it settles)
+								for _, d in ipairs({ 0.7, 0.9, 1.2 }) do
+									task.wait(d)
+									if SPTS.fixAfterJump then pcall(SPTS.fixAfterJump) end
+								end
+							end)
 						end
 					end)
 					if not ok then task.wait(1) end
@@ -4247,6 +5073,9 @@ do
 				end
 				return nil
 			end
+			-- FIST WEIGHT RUNNING: Main Train = Fist Weight and a dumbbell is ready. Then Auto Train waits for nothing (not for Auto Kill,
+			-- not for the respawn wait) - only the anti parts (Anti Report idle / Anti Staff) can hold it.
+			function SPTS.fwActive() return SPTS.fistWeight == true and SPTS.mainTrain == "Fist" and bestDumbbell() > 0 end
 			task.spawn(function()
 				local rs = game:GetService("ReplicatedStorage")
 				local rem = rs:FindFirstChild("RemoteEvent") or rs:WaitForChild("RemoteEvent", 30)
@@ -4271,7 +5100,7 @@ do
 						local w = dualWant
 						local char = player.Character
 						local hum = char and char:FindFirstChildOfClass("Humanoid")
-						if w and (not SPTS.huntActive or SPTS.fistWeight) and hum and hum.Health > 0 and os.clock() >= (SPTS.chainReadyAt or 0)
+						if w and SPTS.idleLeft() <= 0 and (not SPTS.huntActive or SPTS.fistWeight) and hum and hum.Health > 0 and os.clock() >= (SPTS.chainReadyAt or 0)
 							and os.clock() >= (SPTS.flyHoldUntil or 0) then
 							-- anything else in your hand goes back (the Fist tool, push-ups, the chain, Meditate ...)
 							for _, t in ipairs(char:GetChildren()) do
@@ -4316,6 +5145,7 @@ do
 			local CHAIN_KEY = Enum.KeyCode.Five
 			-- the chain only starts when it is IN YOUR HAND first: press 5, then ask for chain n
 			local function chainOnNow(n)
+				if SPTS.idleLeft() > 0 then return end
 				equipKey(CHAIN_KEY)
 				task.wait(0.5)
 				local rem = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
@@ -4323,6 +5153,7 @@ do
 			end
 			SPTS.chainOnNow = chainOnNow   -- (used by the move: chain on right after it, see keepAtSpot)
 			local function holdTool(mode)
+				if SPTS.idleLeft() > 0 then return end   -- (idle = no tool changes)
 				-- (taking off to fly: hands stay empty for a moment, see FLY WHILE MEDITATING)
 				if os.clock() < (SPTS.flyHoldUntil or 0) then return end
 				if os.clock() < (SPTS.chainMoveUntil or 0) then return end   -- (a move with the BT chain is running: see keepAtSpot)
@@ -4448,7 +5279,7 @@ do
 				end
 			end
 			local function wiggleWanted()
-				return SPTS.SUB_FOR[SPTS.mainTrain] and SPTS.subMoves() and not SPTS.belowMin and not SPTS.huntActive
+				return SPTS.SUB_FOR[SPTS.mainTrain] and SPTS.subMoves() and not SPTS.belowMin and not SPTS.huntActive and not SPTS.tpHeld()
 			end
 			-- STEADY CAMERA: while the W / S + jump moving runs, the camera follows a calm invisible point instead of your
 			-- character: the point slides smoothly to where you are and ignores jumps, so the view never shakes.
@@ -4506,10 +5337,14 @@ do
 							-- how far from the spot, and how far in front of it (W walks where the CAMERA looks, S walks back)
 							local hrp = char:FindFirstChild("HumanoidRootPart")
 							local along = 0
+							local farAway = false
 							if hrp and spotCF then
 								local off = hrp.Position - spotCF.Position
 								local flat = Vector3.new(off.X, 0, off.Z)
-								if flat.Magnitude > LEASH and not SPTS.tpHeld() then   -- drifted too far: back on the spot
+								-- NOT AT THE SPOT (just respawned, or a move that hasn't happened yet): no W / S taps at all. With the spot far away the
+								-- steering below taps ONE key all the time ("the button is pressed") and walks you off.
+								if flat.Magnitude > 25 then farAway = true end
+								if flat.Magnitude > LEASH and not SPTS.tpBlocked() then   -- drifted too far: back on the spot
 									hrp.AssemblyLinearVelocity = Vector3.zero
 									SPTS.moveTo("Auto Train W/S leash", hrp, spotCF, false)
 									flat = Vector3.zero
@@ -4519,7 +5354,11 @@ do
 								if look and look.Magnitude > 0.01 then along = flat:Dot(look.Unit) end
 							end
 							local function tap(kc) keyState(kc, true); task.wait(WIGGLE_HOLD); keyState(kc, false) end
-							if along > STEER then
+							if SPTS.noTpLeft() > 0 then
+								tap(Enum.KeyCode.W); tap(Enum.KeyCode.S)   -- (Anti Staff: keeps doing the movement where you are, no steering back)
+							elseif farAway then
+								task.wait(0.3)
+							elseif along > STEER then
 								tap(Enum.KeyCode.S)          -- too far forward: step back only
 							elseif along < -STEER then
 								tap(Enum.KeyCode.W)          -- too far back: step forward only
@@ -4571,6 +5410,7 @@ do
 				desc = "Keeps you at the right training spot for your Main Train, with the right tool (and leg weight).",
 				callback = function(v)
 					on = v == true
+					SPTS.trainOn = on   -- (Show Aura in Anti Report looks at this)
 					lastSent = nil   -- turning it on always equips once
 					lastMode = nil   -- ...and teleports once
 					lastKey = nil    -- ...and checks the tool
@@ -4583,7 +5423,7 @@ do
 					startDumbbell(my)
 					task.spawn(function()
 						while on and alive and my == runId do
-							if SPTS.huntActive then   -- Auto Kill Bully is running: Auto Train waits (and goes back to its spot after)
+							if SPTS.huntActive and not (SPTS.fwActive and SPTS.fwActive()) then   -- Auto Kill Bully is running: Auto Train waits (and goes back to its spot after). Fist Weight does not wait
 								FX.Status.set("equip", "Paused while Auto Kill Bully runs")
 								lastMode = nil
 								task.wait(0.5)
@@ -4652,7 +5492,7 @@ do
 							-- wait 2 s, or less when the dropdown was switched
 							-- (health is checked 10 times a second meanwhile, so every damage tick is seen and a retreat happens fast)
 							local t0, nextHp = os.clock(), os.clock() + 0.1
-							while os.clock() - t0 < 2 and not SPTS.wakeEquip and not SPTS.huntActive and on and alive do
+							while os.clock() - t0 < 2 and not SPTS.wakeEquip and (SPTS.huntActive ~= true or (SPTS.fwActive and SPTS.fwActive())) and on and alive do
 								if os.clock() >= nextHp then
 									nextHp = os.clock() + 0.1
 									pcall(spotStep, mode, false)
@@ -4768,6 +5608,10 @@ do
 				q.done = (cur and goal and goal > 0 and cur >= goal) and true or false
 				q.claimed = ((qtext(row, "ClaimBtn") or ""):lower():find("done", 1, true)) ~= nil   -- (Daily / Weekly: the button says Done once claimed)
 				q.reward = qtext(row, "RewardTxt.GemImgBtn.AmountTxt")
+				if not q.reward then   -- (other layouts: the first "AmountTxt" anywhere inside the row)
+					local am = row:FindFirstChild("AmountTxt", true)
+					q.reward = (am and (am:IsA("TextLabel") or am:IsA("TextButton"))) and am.Text or nil
+				end
 				q.pct = (cur and goal and goal > 0) and math.min(cur / goal, 1) or 0
 				list[#list + 1] = q
 			end
@@ -4814,7 +5658,7 @@ do
 	local function questPlan(pick, list)
 		-- [Special]: Body quest -> Body Chains (if a chain is possible) or the dumbbell (250T FS) in the BT area, Psychic quest -> Psychic.
 		-- One tool at a time. Without them: the normal plan below.
-		if SPTS.SPECIAL and (pick.mode == "Psychic" or pick.mode == "Body Toughness") then
+		if pick.mode == "Psychic" or pick.mode == "Body Toughness" then   -- (Normal and Special plan the same)
 			local hasDumbbell = (sptsStat("FS") or 0) >= SPTS.FIST_WEIGHTS[1]
 			if pick.mode == "Psychic" then
 				-- under 1M PP: meditate in the BT area when a Body Toughness quest is open too, or when you picked that yourself
@@ -4852,7 +5696,7 @@ do
 			main = "Fist"             -- Fist quest (the Fist crystal is better for it), or speed / jump without a BT quest
 		end
 		-- [Special] a Fist quest with the dumbbell: Main Train Fist Weight (the dumbbell works anywhere - no teleport to the Fist spot)
-		if main == "Fist" and SPTS.SPECIAL and SPTS.canUse("Fist Weight") == true then main = "Fist Weight" end
+		if main == "Fist" and SPTS.canUse("Fist Weight") == true then main = "Fist Weight" end
 		return main, (main == "Body Toughness") and SPTS.FIST_MOVE or SPTS.MOVE_SUB
 	end
 	-- switches Hunt > Auto Kill Bully on / off (off only if Auto Quest switched it on)
@@ -5872,12 +6716,48 @@ do
 				local key = q.mode and QUEST_KEY[q.mode]
 				if key and q.cur and q.goal then
 					local t, rough = SPTS.estimateTick(key, q.cur, q.goal)
-					out.parts[#out.parts + 1] = { key = key, prog = q.prog, pct = q.pct or 0, t = t }
+					out.parts[#out.parts + 1] = { key = key, prog = q.prog, pct = q.pct or 0, t = t, reward = SPTS.parse(q.reward) }
 					if t then out.total = out.total + t else out.unknown = true end
 					if rough then out.rough = true end
 				else
 					out.skipped = out.skipped + 1
 				end
+			end
+		end
+		return out
+	end
+	-- the unfinished Fist / Body / Psychic parts of one quest panel ("Main" or "Daily") with time + token reward each, or nil + a reason
+	-- Main: ONE entry - all the parts' rewards are given together when the LAST part is done (time = all unfinished parts one after another).
+	-- Daily / Weekly: one entry per part (each reward comes when that part is done).
+	-- returns list (or nil + reason), and a warning text (or nil)
+	function SPTS.questParts(kind)
+		local he = SPTS.huntEntry
+		if he and he._get and he._get() then return nil, "Auto Kill (Hunt) is on" end
+		local list = SPTS._readQuests and SPTS._readQuests(kind)
+		if not list then return nil, "can't find the " .. kind .. " Quest panel" end
+		if kind == "Main" then
+			local total, reward, unknown, blocked, noRead = 0, 0, false, false, false
+			for _, q in ipairs(list) do
+				local rw = SPTS.parse(q.reward)
+				if rw then reward = reward + rw else noRead = true end
+				if not q.done then
+					local key = q.mode and QUEST_KEY[q.mode]
+					if key and q.cur and q.goal then
+						local t = SPTS.estimateTick(key, q.cur, q.goal)
+						if t then total = total + t else unknown = true end
+					else
+						blocked = true
+					end
+				end
+			end
+			if blocked then return {}, "the Main Quest has Move/Jump/Defeat parts, so its reward is not counted" end
+			return { { kind = "Main", t = (not unknown) and total or nil, reward = reward } }, noRead and "some Main rewards can't be read" or nil
+		end
+		local out = {}
+		for _, q in ipairs(list) do
+			local key = q.mode and QUEST_KEY[q.mode]
+			if not q.done and not q.claimed and key and q.cur and q.goal then
+				out[#out + 1] = { kind = kind, t = (SPTS.estimateTick(key, q.cur, q.goal)), reward = SPTS.parse(q.reward) }
 			end
 		end
 		return out
@@ -5905,11 +6785,33 @@ do
 
 	-- CALCULATE page: type a stat, your multiplier and a goal -> how long it takes (area jumps and ticks included).
 	-- A blank Current Stat / Multiplier uses your real one. It uses  gain per tick = multiplier x the area's Give  (no Presence / Rank bonus).
-	local CALC_STATS = { EST_STATS[1], EST_STATS[2], EST_STATS[3] }   -- Fist, Body, Psychic
+	local CALC_STATS = { EST_STATS[1], EST_STATS[2], EST_STATS[3], { name = "Tokens", key = "TOKENS", tokens = true } }   -- Fist, Body, Psychic, Tokens
 	local CALC_NAMES, CALC_BY = {}, {}
 	for i, st in ipairs(CALC_STATS) do CALC_NAMES[i] = st.name CALC_BY[st.name] = st end
 	estStat = CALC_STATS[1]
 	local calcCur, calcMult, calcGoal = nil, nil, nil
+	-- TOKENS mode: its own rows (shown instead of the stat rows when "Tokens" is picked)
+	local TK = { perMin = 500, quests = true, statRows = {}, tokRows = {} }
+	-- "3h 20m", "90m", "2d", "45s", "1.5h"  (a plain number = minutes) -> seconds
+	function TK.parseDur(text)
+		local s2 = tostring(text or ""):lower()
+		local total, found = 0, false
+		for n, u in s2:gmatch("([%d%.]+)%s*(%a*)") do
+			local v = tonumber(n)
+			if v then
+				local c = u:sub(1, 1)
+				total = total + v * ((c == "d" and 86400) or (c == "h" and 3600) or (c == "s" and 1) or 60)
+				found = true
+			end
+		end
+		return found and total or nil
+	end
+	-- show the stat rows or the token rows (the list closes the gap of a hidden row by itself)
+	function TK.apply()
+		local tk = estStat and estStat.tokens == true
+		for _, e in ipairs(TK.statRows) do if e._row and e._row.Visible == tk then e._row.Visible = not tk end end
+		for _, e in ipairs(TK.tokRows) do if e._row and e._row.Visible ~= tk then e._row.Visible = tk end end
+	end
 	-- the multiplier choices: "Your real multiplier", then 1, 2, 4, 8 ... 1,048,576 (2^0 .. 2^20)
 	local MULT_REAL = "Your real multiplier"
 	local MULT_OPTIONS, MULT_BY = { MULT_REAL }, {}
@@ -5928,8 +6830,8 @@ do
 	local estimateEntries = {
 		{
 			type = "dropdown", name = "Calculate Stat", icon = "📈", options = CALC_NAMES, default = estStat.name, width = 240,
-			desc = "Which stat to calculate (Movement Speed and Jump Force have no time estimate).",
-			callback = function(opt) estStat = CALC_BY[opt] or estStat end,
+			desc = "Which stat to calculate (Movement Speed and Jump Force have no time estimate). Tokens = the 500 you get every minute (+ quest rewards), with its own rows.",
+			callback = function(opt) estStat = CALC_BY[opt] or estStat TK.apply() end,
 		},
 		{
 			type = "input", name = "Current Stat", icon = "📍", placeholder = "blank = your real stat", default = "",
@@ -5947,15 +6849,101 @@ do
 			desc = "The amount you want to reach (K, M, B, T, Qa, Qi, Sx, Sp, Oc, No, Dc or 1e15 all work).",
 			callback = function(text) calcGoal = SPTS.parse(text) end,
 		},
+		{
+			type = "input", name = "How much do you have now?", icon = "📍", placeholder = "blank = your real tokens", default = "",
+			desc = "Tokens you have now (K, M, B, T ... or 1e9 work). Leave empty to use your real tokens.",
+			callback = function(text) TK.have = SPTS.parse(text) end,
+		},
+		{
+			type = "input", name = "How much do you want?", icon = "🎯", placeholder = "e.g. 5M (blank = skip)", default = "",
+			desc = "The token amount you want. It shows how long it takes to get there.",
+			callback = function(text) TK.want = SPTS.parse(text) end,
+		},
+		{
+			type = "input", name = "How long from now?", icon = "⏱", placeholder = "e.g. 3h 20m, 90m, 2d (blank = skip)", default = "",
+			desc = "A time from now (a plain number = minutes). It shows how many tokens you will have then.",
+			callback = function(text) TK.time = TK.parseDur(text) end,
+		},
+		{
+			type = "toggle", name = "Include Quests?", icon = "📜", default = true,
+			desc = "Adds the token rewards of the unfinished Main and Daily quests (each one when it would finish, one after another). Not counted while Auto Kill (Hunt) is on.",
+			callback = function(v) TK.quests = v == true end,
+		},
 		calcResult,
 	}
+	for i, e in ipairs(estimateEntries) do   -- rows 2-4 = stat rows, 5-8 = token rows (the dropdown is row 1, the result is last)
+		if i >= 2 and i <= 4 then TK.statRows[#TK.statRows + 1] = e elseif i >= 5 and i <= 8 then TK.tokRows[#TK.tokRows + 1] = e end
+	end
 	local function calcRefresh()
 		if calcResult._desc then
 			local st = estStat
-			local cur = calcCur or sptsStat(st.key)
-			local mult = calcMult or multOf(st.key)
+			local cur = calcCur or (not st.tokens and sptsStat(st.key)) or nil
+			local mult = calcMult or (not st.tokens and multOf(st.key)) or 1
+			TK.apply()
 			local t
-			if not cur then
+			if st.tokens then
+				-- TOKENS: 500 every minute + (Include Quests) the Main / Daily quest rewards, each added when its part would be finished
+				local rate = TK.perMin / 60
+				local tcur = TK.have or (SPTS.getTokens and SPTS.getTokens())
+				local events, note = {}, "quests not included"
+				if TK.quests then
+					local cum, unk, why, warns, items = 0, 0, nil, {}, {}
+					for _, kind in ipairs({ "Main", "Daily" }) do
+						local parts, reason, warn = SPTS.questParts(kind)
+						if not parts then why = reason break end
+						if warn then warns[#warns + 1] = warn end
+						for _, pt in ipairs(parts) do
+							if pt.t then
+								cum = cum + pt.t
+								if pt.reward and pt.reward > 0 then
+									events[#events + 1] = { cum, pt.reward }
+									items[#items + 1] = ("%s +%s at %s"):format(pt.kind, SPTS.fmt(pt.reward), duration(cum))
+								end
+							else unk = unk + 1 end
+						end
+					end
+					note = why and (why .. ", so quest rewards are not counted") or
+						((#items > 0 and table.concat(items, ", ") or "no quest rewards to add") ..
+							(unk > 0 and (", " .. unk .. " part(s) can't be worked out") or "") .. (#warns > 0 and (" (" .. table.concat(warns, "; ") .. ")") or ""))
+				end
+				local function tokensAt(sec)
+					local v = tcur + rate * sec
+					for _, e in ipairs(events) do if e[1] <= sec then v = v + e[2] end end
+					return v
+				end
+				local function timeTo(goal)
+					local have, tnow = tcur, 0
+					if have >= goal then return 0 end
+					for _, e in ipairs(events) do
+						local reach = have + rate * (e[1] - tnow)
+						if reach >= goal then return tnow + (goal - have) / rate end
+						have, tnow = reach + e[2], e[1]
+						if have >= goal then return tnow end
+					end
+					return tnow + (goal - have) / rate
+				end
+				if not tcur then
+					t = "Can't read your tokens yet. Type them in the first box."
+				elseif not TK.time and not TK.want then
+					t = ("Fill 'How much do you want?' (how long it takes) or 'How long from now?' (how many you will have). You get %d tokens every minute."):format(TK.perMin)
+				else
+					local lines = {}
+					if TK.time then
+						local after = tokensAt(TK.time)
+						lines[#lines + 1] = ("After %s: ~%s tokens (now %s, +%s from the minutes, +%s from quests)"):format(duration(TK.time), SPTS.fmt(after),
+							SPTS.fmt(tcur), SPTS.fmt(rate * TK.time), SPTS.fmt(after - tcur - rate * TK.time))
+					end
+					if TK.want then
+						if tcur >= TK.want then lines[#lines + 1] = "You already have " .. SPTS.fmt(TK.want) .. " tokens!"
+						else
+							local tt = timeTo(TK.want)
+							local fin = os.date("*t", os.time() + math.floor(tt))
+							lines[#lines + 1] = ("To reach %s tokens: ~%s (around %02d:%02d)"):format(SPTS.fmt(TK.want), duration(tt), fin.hour, fin.min)
+						end
+					end
+					t = table.concat(lines, "  ·  ") .. "  ·  " .. TK.perMin .. "/min  ·  " .. note .. "  ·  spending is not counted"
+				end
+			elseif not cur then
 				t = "Type your current stat (or open the game's stats menu once so the hub can read it)."
 			elseif not calcGoal then
 				t = "Type the stat you want in Goal above."
@@ -6085,27 +7073,39 @@ do
 	local NEED_BT, NEED_FS = 100e6, 50e6
 	local TARGETS = {   -- (in tier order: this is also the order of the Target dropdown)
 		{ name = "Bully", names = { "bully" }, needs = true,
-			cf = CFrame.new(492.793212890625, 249.28199768066406, 686.3600463867188, 0.3826415240764618, 8.54769499625263e-09, -0.9238969087600708, -2.4712699442375197e-08, 1, -9.832372693807656e-10, 0.9238969087600708, 2.3208214017245155e-08, 0.3826415240764618) },
+			cf = CFrame.new(492.793212890625, 249.28199768066406, 686.3600463867188, 0.3826415240764618, 8.54769499625263e-09, -0.9238969087600708, -2.4712699442375197e-08, 1, -9.832372693807656e-10, 0.9238969087600708, 2.3208214017245155e-08, 0.3826415240764618),
+			cfUnder = CFrame.new(505.4705505371094, 122.7073974609375, 686.3409423828125, -0.2276787906885147, -0.026425877586007118, 0.9733776450157166, -9.273602719073182e-12, 0.9996317028999329, 0.027138637378811836, -0.9737362861633301, 0.006178892217576504, -0.22759494185447693) },
 		{ name = "Gangster", names = { "gangster" }, needBT = 16e9, needFS = 10e9,   -- (tested: no deaths from here)
-			cf = CFrame.new(-336.9456787109375, 249.30551147460938, -147.54061889648438, -0.7313212156295776, 2.633148099562277e-08, 0.6820331811904907, 9.567330261361917e-10, 1, -3.758145794563461e-08, -0.6820331811904907, -2.6831592947473837e-08, -0.7313212156295776) },
+			cf = CFrame.new(-336.9456787109375, 249.30551147460938, -147.54061889648438, -0.7313212156295776, 2.633148099562277e-08, 0.6820331811904907, 9.567330261361917e-10, 1, -3.758145794563461e-08, -0.6820331811904907, -2.6831592947473837e-08, -0.7313212156295776),
+			cfUnder = CFrame.new(-355.33502197265625, 124.45430755615234, -146.63705444335938, -0.0464170016348362, -0.0029301231261342764, 0.9989178776741028, 7.1527254605352475e-12, 0.9999957084655762, 0.0029332847334444523, -0.9989221692085266, 0.00013615428179036826, -0.04641680046916008) },
 		{ name = "Crusher", names = { "crusher" },
-			cf = CFrame.new(-347.2413024902344, 247.95269775390625, -701.3753051757812, -0.7776007056236267, 4.3723307641130305e-08, -0.628758430480957, 6.075062231047923e-09, 1, 6.20259470451856e-08, 0.628758430480957, 4.441167078539365e-08, -0.7776007056236267) },
+			cf = CFrame.new(-347.2413024902344, 247.95269775390625, -701.3753051757812, -0.7776007056236267, 4.3723307641130305e-08, -0.628758430480957, 6.075062231047923e-09, 1, 6.20259470451856e-08, 0.628758430480957, 4.441167078539365e-08, -0.7776007056236267),
+			cfUnder = CFrame.new(-347.14752197265625, 124.47986602783203, -701.232177734375, -0.0464170016348362, -0.00293012335896492, 0.9989178776741028, 1.0134390722449371e-11, 0.9999957084655762, 0.002933284966275096, -0.9989221692085266, 0.0001361542963422835, -0.04641680046916008) },
 		{ name = "Scarface", names = { "scarface" },
-			cf = CFrame.new(-2278.56298828125, 246.09629821777344, 582.5565795898438, -0.9832631349563599, -4.754829063813304e-08, -0.18219128251075745, -4.456400404251326e-08, 1, -2.0473814643651167e-08, 0.18219128251075745, -1.201197363798201e-08, -0.9832631349563599) },
+			cf = CFrame.new(-2278.56298828125, 246.09629821777344, 582.5565795898438, -0.9832631349563599, -4.754829063813304e-08, -0.18219128251075745, -4.456400404251326e-08, 1, -2.0473814643651167e-08, 0.18219128251075745, -1.201197363798201e-08, -0.9832631349563599),
+			cfUnder = CFrame.new(-2278.62060546875, 124.42417907714844, 582.7819213867188, -0.0464169979095459, -0.0029301238246262074, 0.9989178776741028, 4.939789029212438e-12, 0.9999957084655762, 0.0029332854319363832, -0.9989221692085266, 0.00013615431089419872, -0.04641680046916008) },
 		{ name = "The Bolt", names = { "the bolt" },
-			cf = CFrame.new(-2293.96923828125, 246.09629821777344, 1400.876953125, -0.9890100955963135, -1.1950902489843429e-08, 0.14784781634807587, -8.859021072282758e-09, 1, 2.157110579048549e-08, -0.14784781634807587, 2.002425603109259e-08, -0.9890100955963135) },
+			cf = CFrame.new(-2293.96923828125, 246.09629821777344, 1400.876953125, -0.9890100955963135, -1.1950902489843429e-08, 0.14784781634807587, -8.859021072282758e-09, 1, 2.157110579048549e-08, -0.14784781634807587, 2.002425603109259e-08, -0.9890100955963135),
+			cfUnder = CFrame.new(-2293.966064453125, 124.42619323730469, 1400.9227294921875, 0.7051237225532532, -0.053537461906671524, 0.7070603370666504, 5.427477578479056e-09, 0.9971456527709961, 0.07550224661827087, -0.7090842723846436, -0.05323841795325279, 0.7031110525131226) },
 		{ name = "Primal", names = { "primal" },
-			cf = CFrame.new(712.9458618164062, 2677.583740234375, -2976.531982421875, -0.7294393181800842, -5.130388558427512e-08, -0.6840454936027527, -1.6433149951922132e-08, 1, -5.747702047642633e-08, 0.6840454936027527, -3.068497989033858e-08, -0.7294393181800842) },
+			cf = CFrame.new(712.9458618164062, 2677.583740234375, -2976.531982421875, -0.7294393181800842, -5.130388558427512e-08, -0.6840454936027527, -1.6433149951922132e-08, 1, -5.747702047642633e-08, 0.6840454936027527, -3.068497989033858e-08, -0.7294393181800842),
+			cfUnder = CFrame.new(712.8800048828125, 2577.576416015625, -2976.542724609375, 0.3393864333629608, -0.21087510883808136, 0.9167052507400513, -3.211333421404561e-09, 0.9745475649833679, 0.2241809070110321, -0.9406470656394958, -0.0760839581489563, 0.33074820041656494) },
 		{ name = "Rogue", names = { "rogue" },
-			cf = CFrame.new(1105.9505615234375, 246.71112060546875, -2380.462890625, -0.5174376368522644, -8.285737607138799e-08, 0.8557209372520447, -4.5357800848577767e-10, 1, 9.655330046598465e-08, -0.8557209372520447, 4.957217569767636e-08, -0.5174376368522644) },
+			cf = CFrame.new(1105.9505615234375, 246.71112060546875, -2380.462890625, -0.5174376368522644, -8.285737607138799e-08, 0.8557209372520447, -4.5357800848577767e-10, 1, 9.655330046598465e-08, -0.8557209372520447, 4.957217569767636e-08, -0.5174376368522644),
+			-- "Under the Map (Risky)" ON: this spot instead (far enough that they can't attack, close enough that they spawn)
+			cfUnder = CFrame.new(1179.79150390625, 124.4358901977539, -2254.838134765625, -0.15057815611362457, 0.2108849436044693, 0.9658435583114624, -2.0963741853563533e-09, 0.9769830107688904, -0.2133171707391739, -0.988598108291626, -0.03212090954184532, -0.14711230993270874) },
 		{ name = "Slayer", names = { "slayer" },
-			cf = CFrame.new(963.2611694335938, 247.64891052246094, -2575.990966796875, -0.5900475978851318, -1.0303516373433297e-10, 0.8073684573173523, -7.46106607607544e-08, 1, -5.4399951210371e-08, -0.8073684573173523, -9.233685460685592e-08, -0.5900475978851318) },
+			cf = CFrame.new(963.2611694335938, 247.64891052246094, -2575.990966796875, -0.5900475978851318, -1.0303516373433297e-10, 0.8073684573173523, -7.46106607607544e-08, 1, -5.4399951210371e-08, -0.8073684573173523, -9.233685460685592e-08, -0.5900475978851318),
+			cfUnder = CFrame.new(660.0868530273438, 124.44527435302734, -2420.366943359375, 0.7678411602973938, -0.15935689210891724, -0.6205040812492371, -8.866465783796684e-09, 0.9685686826705933, -0.24874630570411682, 0.6406402587890625, 0.1909976601600647, 0.7437068819999695) },
 		{ name = "Rogue + Slayer", names = { "rogue", "slayer" },   -- same island: stands between them and kills both
-			cf = CFrame.new(963.2611694335938, 247.64891052246094, -2575.990966796875, -0.5900475978851318, -1.0303516373433297e-10, 0.8073684573173523, -7.46106607607544e-08, 1, -5.4399951210371e-08, -0.8073684573173523, -9.233685460685592e-08, -0.5900475978851318) },
+			cf = CFrame.new(963.2611694335938, 247.64891052246094, -2575.990966796875, -0.5900475978851318, -1.0303516373433297e-10, 0.8073684573173523, -7.46106607607544e-08, 1, -5.4399951210371e-08, -0.8073684573173523, -9.233685460685592e-08, -0.5900475978851318),
+			cfUnder = CFrame.new(963.1048583984375, 124.53071594238281, -2576.120849609375, -0.002801403170451522, -0.008676943369209766, 0.9999584555625916, 8.334574892222835e-13, 0.999962329864502, 0.008676977828145027, -0.9999960660934448, 0.00002430771382933017, -0.0028012976981699467) },
 		{ name = "Champion", names = { "champion" },
-			cf = CFrame.new(-2235.695556640625, 244.47647094726562, -1965.85986328125, -0.9987974166870117, -4.9281414504775967e-08, -0.049027711153030396, -5.031258965004781e-08, 1, 1.9798459760522746e-08, 0.049027711153030396, 2.2241360753127992e-08, -0.9987974166870117) },
+			cf = CFrame.new(-2235.695556640625, 244.47647094726562, -1965.85986328125, -0.9987974166870117, -4.9281414504775967e-08, -0.049027711153030396, -5.031258965004781e-08, 1, 1.9798459760522746e-08, 0.049027711153030396, 2.2241360753127992e-08, -0.9987974166870117),
+			cfUnder = CFrame.new(-2235.550537109375, 124.46719360351562, -1966.005859375, -0.22767974436283112, 0.0763506218791008, 0.9707381129264832, -1.1717550540968347e-10, 0.996921181678772, -0.07840997725725174, -0.973736047744751, -0.017852364107966423, -0.22697876393795013) },
 		{ name = "Overlord", names = { "overlord" },
-			cf = CFrame.new(-2016.5736083984375, 244.59310913085938, -1971.781982421875, -0.9999335408210754, -2.988218739119475e-08, -0.011526615358889103, -2.9032412030005617e-08, 1, -7.389024858639459e-08, 0.011526615358889103, -7.355069442382955e-08, -0.9999335408210754) },
+			cf = CFrame.new(-2016.5736083984375, 244.59310913085938, -1971.781982421875, -0.9999335408210754, -2.988218739119475e-08, -0.011526615358889103, -2.9032412030005617e-08, 1, -7.389024858639459e-08, 0.011526615358889103, -7.355069442382955e-08, -0.9999335408210754),
+			cfUnder = CFrame.new(-2016.574951171875, 124.6078872680664, -1971.697265625, -0.22767972946166992, 0.07635065913200378, 0.9707381129264832, 5.020396320887244e-10, 0.996921181678772, -0.07841001451015472, -0.973736047744751, -0.01785236969590187, -0.22697874903678894) },
 	}
 	-- HUNT SPOTS: none. Every visit uses the target's own CFrame above (you land a few studs behind it and WALK onto it).
 	local HUNT_SPOTS = {}   -- (empty on purpose: every target uses ONLY its own CFrame in TARGETS above, no random spots)
@@ -6123,6 +7123,7 @@ do
 	for _, t in ipairs(TARGETS) do
 		if UNDER[t.name] and t.cf then t.cf, t.under = t.cf - Vector3.new(0, UNDER_DEPTH, 0), true end
 	end
+	for _, t in ipairs(TARGETS) do if t.cfUnder then t.cfNormal = t.cf end end   -- (Rogue / Slayer: the normal spot, kept for when "Under the Map" is off)
 	local target = TARGETS[1]
 	-- the minimums the hub itself uses (shown in the SPTS Wiki > NPC pop-up): name -> { bt, fs }
 	SPTS.huntNeeds = {}
@@ -6198,7 +7199,70 @@ do
 	end
 	-- too strong for you (yet): your Fist + Body is under its recommended TP
 	-- (no board / no reading -> not blocked here; the death check still protects you)
+	-- UNDER THE MAP (Risky), Special only. ON = every NPC is hunted from its spot under the map (far enough that they can't hit you, close
+	-- enough that they spawn). Per NPC:
+	--   1. Total Power (Fist + Body) must reach the minimum: Rogue 20Qi, the others the recommended TP (the board / Wiki number).
+	--   2. At its NORMAL spot ONE Sphere Punch must take 30% of its HP. Passed = it uses the under-the-map spot from then on.
+	--      Not passed = it trains until your FIST (only Fist, not Body Toughness) is enough, then it tests again.
+	--   It ignores the "died here" lock and Too Tough. Saved in WORST - SPTS/hunt_under.json.
+	SPTS.dontDie = false
+	-- ONLY these accounts get Under the Map (the toggle is hidden for everyone else and it never turns on)
+	SPTS.UM_USERS = { ["worst_uron"] = true, ["875387548"] = true, ["w_testsa"] = true }
+	SPTS.UM_OK = SPTS.SPECIAL == true   -- (Sinstick: every account in SPECIAL_IDS, not the author's name list above)
+	local UM = { ok = {}, fail = {}, zero = {}, MIN = { Rogue = 20e18 } }
+	pcall(function()
+		local raw = Store.read("hunt_under.json")
+		local d = raw and HttpService:JSONDecode(raw)
+		if type(d) == "table" then
+			if type(d.ok) == "table" then UM.ok = d.ok end
+			if type(d.fail) == "table" then UM.fail = d.fail end
+		end
+	end)
+	function UM.save() pcall(Store.write, "hunt_under.json", HttpService:JSONEncode({ ok = UM.ok, fail = UM.fail })) end
+	function UM.on() return SPTS.UM_OK == true and SPTS.dontDie == true end
+	function UM.name(name) return UM.on() and TARGET_BY[name] ~= nil end
+	-- the Total Power needed (nil = unknown: nothing blocks a picked NPC, but "Strongest" skips it)
+	function UM.need(name)
+		local t = TARGET_BY[name]
+		if not t then return nil end
+		local need
+		for _, part in ipairs(t.names) do
+			local disp = part:gsub("^%l", string.upper):gsub(" %l", string.upper)
+			local b = readBoards()[disp]
+			local n = UM.MIN[disp] or (b and b.req and b.req * FIGHT_MARGIN)
+			if n and (not need or n > need) then need = n end
+		end
+		return need
+	end
+	-- why this NPC can't be hunted under the map right now (text), or nil
+	function UM.blocked(name)
+		local need, tp = UM.need(name), myTP()
+		if need and tp and tp < need then
+			return ("needs %s Total Power (you have %s)"):format(SPTS.fmt(need), SPTS.fmt(tp))
+		end
+		local f = UM.fail[name]
+		if f then
+			local fs = sptsStat("FS")
+			if fs and fs >= f.needFS then
+				UM.fail[name], UM.zero[name] = nil, nil
+				UM.save()
+			elseif fs then
+				return ("needs %s Fist to take 30%% of its HP in one punch (you have %s)"):format(SPTS.fmt(f.needFS), SPTS.fmt(fs))
+			end
+		end
+		return nil
+	end
+	-- each NPC stands on its under-the-map spot only when it PASSED the 30% test (and the toggle is on); else its normal spot
+	function UM.apply()
+		for _, t in ipairs(TARGETS) do
+			if t.cfUnder then
+				local want = (UM.on() and UM.ok[t.name]) and t.cfUnder or t.cfNormal
+				if t.cf ~= want then t.cf = want end
+			end
+		end
+	end
 	local function impossible(name)
+		if UM.name(name) then return false end
 		local own = TARGET_BY[name]
 		if own and own.needBT then   -- this NPC has its own tested minimum (Gangster: 16B Body + 10B Fist)
 			local bt, fs = sptsStat("BT"), sptsStat("FS")
@@ -6221,7 +7285,10 @@ do
 		local need, tp = retestTP(r), myTP()
 		return (need and tp and tp >= need) and true or false
 	end
-	local function locked(name) return not allowedInAll(name) end
+	local function locked(name)
+		if UM.name(name) then return false end
+		return not allowedInAll(name)
+	end
 	local AREA_LEASH = 80    -- studs: further than this from the target's area -> back to it
 	local HUNT_MIN_HP = 0.4  -- under 40 % HP it doesn't go (back) to a target: Auto Train (Death Grind too) keeps going meanwhile
 	local PULL_RANGE = 300   -- studs: targets this close to you are pulled
@@ -6307,6 +7374,7 @@ do
 	local tested = {}   -- name -> true: passed the damage test this session (no need to test again)
 	-- true while the NPC is marked Too Tough and your Fist hasn't reached its needed Fist yet
 	local function tooTough(name)
+		if UM.name(name) then return false end
 		local t = tough[name]
 		if not t then return false end
 		local fs = sptsStat("FS")
@@ -6322,6 +7390,7 @@ do
 	fightable = function(name)
 		local t = TARGET_BY[name]
 		if not t then return false end
+		if UM.on() then return UM.need(name) ~= nil and not UM.blocked(name) end   -- Under the Map: its own rules
 		if #t.names > 1 then   -- "Rogue + Slayer": both of them must be fightable
 			for _, part in ipairs(t.names) do if not fightable(partName(part)) then return false end end
 			return not locked(name) and not tooTough(name)
@@ -6349,6 +7418,7 @@ do
 	-- can't really fight those). If you died there (death lock), the one right below it is hunted; if that one is locked
 	-- too, nothing is (training until one of the two opens).
 	local function strongestPick()
+		if UM.on() and UM.pick then return UM.pick() end
 		local h = hierarchy()
 		local order = {}   -- strongest first
 		for i = #h, 1, -1 do order[#order + 1] = h[i] end
@@ -6364,6 +7434,18 @@ do
 		end
 		return nil
 	end
+	-- Under the Map: the strongest NPC that is not blocked (Total Power known and reached, Fist enough for the 30% punch)
+	UM.pick = function()
+		local h = hierarchy()
+		local order = {}   -- strongest first
+		for i = #h, 1, -1 do order[#order + 1] = h[i] end
+		local ri, si = table.find(order, "Rogue"), table.find(order, "Slayer")
+		if ri and si then table.insert(order, math.min(ri, si), "Rogue + Slayer") end
+		for _, n in ipairs(order) do
+			if TARGET_BY[n] and UM.need(n) and not UM.blocked(n) then return TARGET_BY[n] end
+		end
+		return nil
+	end
 	-- the text shown when nothing can be hunted
 	local function tooWeakText()
 		local ok, bt, fs = canHunt()
@@ -6375,7 +7457,7 @@ do
 	end
 
 	-- the targets to cycle through right now, in order (a target with a requirement you don't meet is left out)
-	local function rotation()
+	local function rotationBase()
 		local list, seen = {}, {}
 		if mode == "Strongest" then   -- only ONE target: the strongest you can hunt
 			local best = strongestPick()
@@ -6415,6 +7497,15 @@ do
 				seen[n] = true
 				list[#list + 1] = t
 			end
+		end
+		return list
+	end
+	local function rotation()
+		local list = rotationBase()
+		if UM.on() and mode ~= "single" then   -- Under the Map: leave out the NPCs that are blocked (Total Power / Fist)
+			local ok = {}
+			for _, t in ipairs(list) do if not UM.blocked(t.name) then ok[#ok + 1] = t end end
+			if #ok > 0 then return ok end
 		end
 		return list
 	end
@@ -6485,6 +7576,7 @@ do
 			-- A saved Auto Kill starts right away on every server (rejoin, hop, new server) - it only stops when YOU turn it off.
 			if v == true and Config.applying then SPTS.log("hunt", "Auto Kill is back on (saved) - it stays on until you turn it off") end
 			on = v == true and SPTS.huntAccess()   -- (Special users, or a valid Hunt key)
+			SPTS.killOn = on   -- (Show Aura in Anti Report looks at this)
 			if v == true and not on then   -- (saved ON but the key ran out: switch the toggle back off)
 				local e = SPTS.huntEntry
 				if e and e._setUI then task.defer(e._setUI, false) end
@@ -6506,8 +7598,59 @@ do
 			-- (the Strongest damage test waits for that when pulling, so a pull that doesn't land isn't counted as "Too Tough")
 			local lastStack, lastPunch = {}, nil
 			local pullChecked = false
-			local function newVisit() lastPunch, pullChecked = nil, false end
+			-- QUICK KILL (needs Pull enemies): when ONE Sphere Punch is enough to kill the strongest NPC of the target, the hub
+			-- teleports to the CFrame, pulls and punches ONCE right away (no walking, no random wait), and goes on as soon as they are dead.
+			-- Your damage is LEARNED from real punches (health the NPCs lose, per Fist; a kill counts as "at least that much") and saved in
+			-- WORST - SPTS/hunt_dmg.json. Not dead after the punch = the old fight for that visit (and the damage is learned again).
+			local QUICK_ON = true
+			local dmgPerFS = nil
+			pcall(function()
+				local raw = Store.read("hunt_dmg.json")
+				if raw then local d = HttpService:JSONDecode(raw) if type(d) == "table" and tonumber(d.perFS) then dmgPerFS = tonumber(d.perFS) end end
+			end)
+			local maxHpSeen = {}              -- target name -> the biggest MaxHealth seen for it
+			local quickFailed, quickAt, quickUsed, quickLogged = false, nil, false, false
+			local dmgPunch, lastDmgSave, lastDmgLog = nil, 0, 0
+			local umPunch = nil   -- Under the Map: the punch being measured (the 30% test at the NPC's normal spot)
+			-- HUNT CHECK (Logs): every pulled NPC is watched. 3 s pulled with no damage = one Logs line (health, ForceField, the model's
+			-- attributes), and when it finally takes damage = one line with how long it took. Shows if NPCs are pulled before they are active.
+			local pullSeen = setmetatable({}, { __mode = "k" })
+			local lastCheckLog = 0
+			local function huntCheck(h)
+				local st = pullSeen[h]
+				local now = os.clock()
+				if not st then
+					local m = h.Parent
+					st = { t = now, hp = h.Health, name = m and m.Name or "?", dmg = false, logged = false,
+						ff = (m and m:FindFirstChildOfClass("ForceField")) ~= nil }
+					pullSeen[h] = st
+					return
+				end
+				if st.dmg then return end
+				if h.Health < st.hp then
+					st.dmg = true
+					if st.logged then
+						SPTS.log("info", ("Hunt check: %s took its first damage after %.1f s of being pulled"):format(st.name, now - st.t))
+					end
+				elseif not st.logged and now - st.t >= 3 and now - lastCheckLog > 2 then
+					st.logged, lastCheckLog = true, now
+					local m, extra = h.Parent, {}
+					for k, v in pairs(m and m:GetAttributes() or {}) do
+						if #extra < 6 then extra[#extra + 1] = k .. "=" .. tostring(v) end
+					end
+					local ffNow = (m and m:FindFirstChildOfClass("ForceField")) ~= nil
+					SPTS.log("info", ("Hunt check: %s pulled for 3 s with no damage  |  health %s/%s  |  ForceField: %s%s"):format(
+						st.name, SPTS.fmt(h.Health), SPTS.fmt(h.MaxHealth), ffNow and "yes" or "no",
+						#extra > 0 and ("  |  " .. table.concat(extra, ", ")) or ""))
+				end
+			end
+			local function newVisit() lastPunch, pullChecked, quickFailed, quickAt, quickUsed, quickLogged, dmgPunch = nil, false, false, nil, false, false, nil end
 			local function pulling() return SPTS.pullEnemies == true end
+			local function quickOn()
+				if not (QUICK_ON and pulling() and not quickFailed and dmgPerFS and target) then return false end
+				local mh, fs = maxHpSeen[target.name], sptsStat("FS")
+				return (mh and fs and dmgPerFS * fs >= mh * 0.999) and true or false
+			end
 			local away, awayUntil, lastKillAt = false, 0, 0   -- away = training while the targets respawn
 			local healing, hits, lastHp = false, {}, nil       -- (leftover, not used for leaving anymore)
 			local deathsInRow, deadNow = 0, false
@@ -6568,14 +7711,14 @@ do
 				local off = hrp.Position - target.cf.Position
 				if target.under then hrp.AssemblyLinearVelocity = Vector3.zero end   -- no falling speed builds up
 				if target.under then
-					if off.Magnitude > 2 and not SPTS.tpHeld() then
+					if off.Magnitude > 2 and not SPTS.tpBlocked() then
 						hrp.AssemblyLinearVelocity = Vector3.zero
 						SPTS.logTp("Hunt under map", hrp, CFrame.new(target.cf.Position) * (hrp.CFrame - hrp.CFrame.Position))
 						hrp.CFrame = CFrame.new(target.cf.Position) * (hrp.CFrame - hrp.CFrame.Position)
 					end
 				elseif off.Magnitude < 3 and os.clock() < (SPTS.huntWalkUntil or 0) then
 					SPTS.huntWalkUntil = 0   -- walked onto the spot: the fight can start
-				elseif off.Magnitude > 12 and not SPTS.tpHeld() and os.clock() - (SPTS.huntWalkAt or 0) > 1 then
+				elseif off.Magnitude > 12 and not SPTS.tpBlocked() and os.clock() - (SPTS.huntWalkAt or 0) > 1 then
 					-- NOT FROZEN any more: hits can push you around like a normal player. Pushed more than 12 studs away ->
 					-- you WALK back to the spot (no teleport). (Further than AREA_LEASH = 80 studs still teleports, see below.)
 					SPTS.huntWalkAt = os.clock()
@@ -6597,6 +7740,7 @@ do
 							end)
 							sum = sum + b.root.Position
 							stack[#stack + 1] = b.hum
+							pcall(huntCheck, b.hum)
 						else
 							local d = (b.root.Position - hrp.Position).Magnitude   -- not moved: its REAL spot
 							if not nd or d < nd then nearest, nd = b.root.Position, d end
@@ -6631,13 +7775,25 @@ do
 							continue
 						end
 					end
+					-- UNDER THE MAP (Risky): the right spot for each NPC, and the minimum Total Power / Fist (else it trains)
+					UM.apply()
+					if UM.on() and mode ~= "Strongest" then
+						local why = UM.blocked(target.name)
+						if why then
+							SPTS.huntActive = false
+							cache = nil
+							FX.Status.set("hunt", ("Under the Map: %s %s - training"):format(target.name, why))
+							task.wait(1)
+							continue
+						end
+					end
 					-- STRONGEST: nothing you can hunt -> train; the target can't be hunted anymore (died there / Too Tough) -> next strongest
 					if mode == "Strongest" then
 						local best = strongestPick()
 						if not best then
 							SPTS.huntActive = false
 							cache, test = nil, nil
-							FX.Status.set("hunt", tooWeakText())
+							FX.Status.set("hunt", UM.on() and "Under the Map: no NPC is open yet (Total Power / Fist too low) - training" or tooWeakText())
 							task.wait(1)
 							continue
 						end
@@ -6661,13 +7817,18 @@ do
 							continue
 						end
 					end
+					if SPTS.idleLeft() > 0 then   -- (Anti Report: idle after a player killed you)
+						SPTS.huntActive = false
+						task.wait(0.5)
+						continue
+					end
 					if not SPTS.huntActive then SPTS.huntActive = true end   -- (after a death lock ended: Hunt takes over again)
 					local char = player.Character
 					local hrp = char and char:FindFirstChild("HumanoidRootPart")
 					local hum = char and char:FindFirstChildOfClass("Humanoid")
 					if hrp and hum and hum.Health > 0 then
 						-- stay at the target's area
-						if (hrp.Position - target.cf.Position).Magnitude > AREA_LEASH and not SPTS.tpHeld() then
+						if (hrp.Position - target.cf.Position).Magnitude > AREA_LEASH and not SPTS.tpBlocked() then
 							-- a random spot from HUNT_SPOTS, land 5-9 studs behind it, then WALK onto it (no punches until there)
 							if target.spots then target.cf = target.spots[math.random(1, #target.spots)] end
 							local spot = target.cf
@@ -6684,7 +7845,7 @@ do
 									char = player.Character
 									hrp = char and char:FindFirstChild("HumanoidRootPart")
 									hum = char and char:FindFirstChildOfClass("Humanoid")
-									if not (hrp and hum and hum.Health > 0) or SPTS.tpHeld() then task.wait(0.2) continue end   -- (died / respawned meanwhile)
+									if not (hrp and hum and hum.Health > 0) or SPTS.tpBlocked() then task.wait(0.2) continue end   -- (died / respawned meanwhile)
 								end
 							end
 							if not SPTS.flyAlways and SPTS.jumpOnce then   -- (Always Fly off: one jump, then the teleport in the air)
@@ -6692,19 +7853,30 @@ do
 								char = player.Character
 								hrp = char and char:FindFirstChild("HumanoidRootPart")
 								hum = char and char:FindFirstChildOfClass("Humanoid")
-								if not (hrp and hum and hum.Health > 0) or SPTS.tpHeld() then SPTS.flyHoldUntil = 0 task.wait(0.2) continue end
+								if not (hrp and hum and hum.Health > 0) or SPTS.tpBlocked() then SPTS.flyHoldUntil = 0 task.wait(0.2) continue end
 							end
 							hrp.AssemblyLinearVelocity = Vector3.zero
-							SPTS.moveTo("Hunt to target", hrp, CFrame.lookAt(start, Vector3.new(spot.Position.X, start.Y, spot.Position.Z)), false)
-							hum:MoveTo(spot.Position)
+							local quickGo = quickOn()
+							if quickGo then   -- QUICK KILL: straight onto the CFrame, no walking
+								SPTS.moveTo("Hunt to target", hrp, spot, false)
+							else
+								SPTS.moveTo("Hunt to target", hrp, CFrame.lookAt(start, Vector3.new(spot.Position.X, start.Y, spot.Position.Z)), false)
+								hum:MoveTo(spot.Position)
+							end
 							SPTS.flyHoldUntil = 0
 							SPTS.coverOff()   -- (arrived: the fight is shown)
-							SPTS.huntWalkUntil = os.clock() + 3   -- (max 3 s of walking, then it fights anyway)
+							SPTS.huntWalkUntil = quickGo and 0 or (os.clock() + 3)   -- (max 3 s of walking, then it fights anyway)
 							cache, hits, lastHp, arrivedAt = nil, {}, nil, os.clock()
 							newVisit()
 						end
 						-- look for targets (new ones spawn after kills)
-						if not cache or os.clock() - cacheAt > SCAN_EVERY then cache, cacheAt = findTargets(target), os.clock() end
+						if not cache or os.clock() - cacheAt > SCAN_EVERY then
+							cache, cacheAt = findTargets(target), os.clock()
+							for _, b in ipairs(cache) do   -- (the biggest MaxHealth of this target: Quick Kill compares your damage with it)
+								local mh = b.hum.MaxHealth
+								if mh and mh > 0 and mh > (maxHpSeen[target.name] or 0) then maxHpSeen[target.name] = mh end
+							end
+						end
 						for _, b in ipairs(cache) do
 							if b.hum.Parent and b.hum.Health > 0 then tracked[b.hum] = true end
 						end
@@ -6732,7 +7904,7 @@ do
 						-- (down to 70 %), after 5 s 50 %. If not -> "Too Tough": saved with the Fist that should pass (damage grows
 						-- with Fist: 2x Fist = 2x damage), and Strongest goes to the next one until your Fist gets there.
 						-- (it only starts once the punches are known to land: the pull worked, or the NPCs are punched where they are)
-						if mode == "Strongest" and not tested[target.name] and (pullChecked or not pulling()) then
+						if mode == "Strongest" and not UM.on() and not tested[target.name] and (pullChecked or not pulling()) then
 							if not test and pulled > 0 then
 								test = { name = target.name, t0 = os.clock(), start = {}, passed3 = false }
 								for _, b in ipairs(cache or {}) do
@@ -6780,14 +7952,82 @@ do
 								end
 							end
 						end
+						-- LEARN YOUR DAMAGE (0.5 s after a punch): the health the pulled NPCs lost. A kill only says "at least that much".
+						if dmgPunch and os.clock() - dmgPunch.t >= 0.5 then
+							local dp = dmgPunch
+							dmgPunch = nil
+							local fsNow = dp.fs
+							if fsNow and fsNow > 0 then
+								local trueDmg, lower = 0, 0
+								for h, hp0 in pairs(dp.hp) do
+									if h.Parent and h.Health > 0 then trueDmg = math.max(trueDmg, hp0 - h.Health)
+									else lower = math.max(lower, hp0) end
+								end
+								local newRatio
+								if trueDmg > 0 then newRatio = trueDmg / fsNow
+								elseif lower > 0 and (not dmgPerFS or lower / fsNow > dmgPerFS) then newRatio = lower / fsNow end
+								if newRatio and newRatio ~= dmgPerFS then
+									dmgPerFS = newRatio
+									if os.clock() - lastDmgSave > 10 then
+										lastDmgSave = os.clock()
+										pcall(Store.write, "hunt_dmg.json", HttpService:JSONEncode({ perFS = dmgPerFS }))
+									end
+									if os.clock() - lastDmgLog > 30 then
+										lastDmgLog = os.clock()
+										SPTS.log("info", ("Hunt damage: one Sphere Punch does %s%s at %s Fist"):format(
+											SPTS.fmt(dmgPerFS * fsNow), trueDmg > 0 and "" or " or more", SPTS.fmt(fsNow)))
+									end
+								end
+							end
+						end
+						-- UNDER THE MAP: 0.5 s after the punch - did it take 30% of their HP?
+						if umPunch and os.clock() - umPunch.t >= 0.5 then
+							local up = umPunch
+							umPunch = nil
+							if UM.on() and up.name == target.name and not UM.ok[up.name] then
+								local best = 0
+								for h, hp0 in pairs(up.hp) do
+									local mh = (h.MaxHealth > 0) and h.MaxHealth or hp0
+									local lost = (not h.Parent or h.Health <= 0) and 1 or math.max(hp0 - h.Health, 0) / math.max(mh, 1)
+									if lost > best then best = lost end
+								end
+								local fs = up.fs or sptsStat("FS") or 0
+								if best >= 0.3 then
+									UM.ok[up.name], UM.fail[up.name], UM.zero[up.name] = { fs = fs, at = os.time() }, nil, nil
+									UM.save()
+									UM.apply()
+									SPTS.log("hunt", ("Under the Map: one punch took %d%% of %s's HP - hunting it from under the map now"):format(math.floor(best * 100), up.name))
+								elseif best > 0 or (UM.zero[up.name] or 0) >= 3 then
+									local need = (best > 0) and fs * (0.3 / best) * 1.05 or fs * RETEST_GROWTH
+									need = math.max(need, fs * 1.05)
+									UM.fail[up.name], UM.zero[up.name] = { fs = fs, needFS = need, at = os.time() }, nil
+									UM.save()
+									cache = nil
+									SPTS.log("hunt", ("Under the Map: one punch took only %d%% of %s's HP (needs 30%%) - back at %s Fist (you have %s), training meanwhile"):format(
+										math.floor(best * 100), up.name, SPTS.fmt(need), SPTS.fmt(fs)))
+								else
+									UM.zero[up.name] = (UM.zero[up.name] or 0) + 1   -- (no damage at all: the punch may not have landed, tries again)
+								end
+							end
+						end
+						-- QUICK KILL did not kill them all within 1.6 s: the normal fight for the rest of this visit
+						if quickAt and os.clock() - quickAt > 1.6 then
+							quickAt = nil
+							if pulled > 0 then
+								quickFailed = true
+								SPTS.log("hunt", "Quick Kill: not dead after one punch - fighting normally here")
+							end
+						end
 						-- press R
 						if pulled > 0 then
-							if os.clock() - lastR >= (SPTS.rGap or rEvery()) and os.clock() >= (SPTS.huntWalkUntil or 0) then
+							local quick = quickOn()
+							local gap = quick and (rEvery() + 0.02) or (SPTS.rGap or rEvery())
+							if os.clock() - lastR >= gap and (quick or os.clock() >= (SPTS.huntWalkUntil or 0)) then
 								lastR = os.clock()
 								-- NOT A ROBOT RHYTHM: the next punch comes 0.05 - 0.45 s after the cooldown (random), and now and then
 								-- (about 1 punch in 25) there's a short pause of 1.5 - 4 s, like a person would have
 								SPTS.rGap = rEvery() + 0.05 + math.random() * 0.4
-								if math.random(1, 25) == 1 then SPTS.rGap = SPTS.rGap + 1.5 + math.random() * 2.5 end
+								if not quick and math.random(1, 25) == 1 then SPTS.rGap = SPTS.rGap + 1.5 + math.random() * 2.5 end
 								-- did the LAST punch at the pulled stack take health off any of them? (only for the damage test)
 								if pulling() and lastPunch and not pullChecked then
 									for h, h0 in pairs(lastPunch) do
@@ -6799,10 +8039,30 @@ do
 									lastPunch = {}
 									for _, h in ipairs(lastStack) do lastPunch[h] = h.Health end
 								end
+								-- (remember the stack's health: 0.5 s later it tells how hard the punch hit)
+								dmgPunch = { t = os.clock(), fs = sptsStat("FS"), hp = {} }
+								for _, h in ipairs(lastStack) do dmgPunch.hp[h] = h.Health end
+								if quick then
+									quickUsed = true
+									quickAt = quickAt or os.clock()
+									if not quickLogged then
+										quickLogged = true
+										SPTS.log("hunt", ("Quick Kill at %s: one Sphere Punch (about %s damage, they have %s HP)"):format(
+											target.name, SPTS.fmt((dmgPerFS or 0) * (dmgPunch.fs or 0)), SPTS.fmt(maxHpSeen[target.name] or 0)))
+									end
+								end
+								if UM.on() and not UM.ok[target.name] and not umPunch then   -- Under the Map: measure how much of their HP this punch takes
+									umPunch = { t = os.clock(), name = target.name, fs = sptsStat("FS"), hp = {} }
+									for _, b in ipairs(cache or {}) do
+										if b.hum.Parent and b.hum.Health > 0 and (not aimPos or (b.root.Position - aimPos).Magnitude < 30) then
+											umPunch.hp[b.hum] = b.hum.Health
+										end
+									end
+								end
 								task.spawn(punchAt, aimPos)
 							end
 							FX.Status.set("hunt", ("Fighting %s - %d %s, %d killed"):format(target.name, pulled, pulling() and "pulled" or "near (punched where they are)", kills))
-						elseif os.clock() - lastKillAt < 3 and os.clock() - lastKillAt > 0.8 then
+						elseif os.clock() - lastKillAt < 3 and os.clock() - lastKillAt > (quickUsed and 0.12 or 0.8) then
 							-- just cleared every one here
 							readyAt[target.name] = lastKillAt + SPTS.respawnWait
 							if mode == "single" or mode == "Strongest" then
@@ -6844,7 +8104,7 @@ do
 						FX.Status.set("hunt", "Waiting: respawning")
 					end
 					if hum and hum.Health > 0 then deadNow = false end
-					task.wait(0.1)
+					task.wait(quickOn() and 0.03 or 0.1)
 				end
 				if frameConn then frameConn:Disconnect() end
 				if my == runId then
@@ -7400,16 +8660,26 @@ do
 		end,
 	}
 	SPTS.pullRow = pullRow
+	local dontDieRow = {
+		type = "toggle", name = "Under the Map (Risky)", icon = "🕳", default = false,
+		desc = "Special only. ON: every NPC is hunted from a spot under the map (they spawn but can't hit you). Needs the minimum Total Power (Rogue 20Qi, the others their recommended), then ONE punch at the normal spot must take 30% of their HP, else it trains until your Fist is enough.",
+		callback = function(v)
+			SPTS.dontDie = v == true and SPTS.UM_OK == true
+			UM.apply()
+			if on then SPTS.log("hunt", "Under the Map " .. (SPTS.dontDie and "ON" or "OFF")) end
+		end,
+	}
 	SPTS.huntEntry = entry   -- (used to switch Auto Kill off when the Hunt key runs out)
 	local respawnRow = {
-		type = "slider", name = "Respawn Wait", icon = "⏳", min = 15, max = 300, default = RESPAWN, step = 5, suffix = " s",
-		desc = "After clearing a target, trains this long before going back to it (15 s to 5 minutes).",
+		type = "slider", name = "Respawn Wait", icon = "⏳", min = 10, max = 300, default = RESPAWN, step = 1, suffix = " s",
+		stops = (function() local t = { 10, 11, 12, 13, 14, 15 } for v = 20, 300, 5 do t[#t + 1] = v end return t end)(),
+		desc = "After clearing a target, trains this long before going back to it (10 s to 5 minutes: 1 s steps up to 15 s, then 5 s steps).",
 		format = function(v)
 			v = math.floor(v)
 			if v < 60 then return v .. " s" end
 			return ("%dm %02ds"):format(v // 60, v % 60)
 		end,
-		callback = function(v) SPTS.respawnWait = math.max(tonumber(v) or RESPAWN, 15) end,
+		callback = function(v) SPTS.respawnWait = math.max(tonumber(v) or RESPAWN, 10) end,
 	}
 	local killInfo = { type = "info", name = "Kill Details", icon = "📊", noSave = true, desc = "No kills yet this session." }
 	-- BUTTON "Reset Fear": forgets every "too tough" mark so Hunt goes back to them now
@@ -7859,7 +9129,12 @@ do
 		if targetRow._refreshMulti then targetRow._refreshMulti() end
 	end
 	TAB_SCRIPTS.Hunt = { pages = {
-		{ name = "Kill", entries = { targetRow, entry, pullRow, respawnRow, fearRow, killInfo, allInfo } },
+		{ name = "Kill", entries = (function()
+			local list = { targetRow, entry, pullRow }
+			if SPTS.UM_OK then list[#list + 1] = dontDieRow end   -- Under the Map: only the 3 allowed accounts see it
+			for _, e in ipairs({ respawnRow, fearRow, killInfo, allInfo }) do list[#list + 1] = e end
+			return list
+		end)() },
 	} }
 	-- Trade + Collectibles live in the Shop tab now (built below)
 	SPTS._shopTrade = { packRow, amountRow, packToggle, openOnceRow, hideRow, popupRow, popupHoldRow, tradeInfo }
@@ -7984,10 +9259,22 @@ do
 	local shines = {}   -- UIGradient -> true (turned slowly by one loop)
 	task.spawn(function()
 		local rot = 0
+		-- (only cards that can really be seen: not on a hidden page, not while the window is hidden or opening / closing)
+		local function shown(o)
+			local p = o.Parent
+			while p and p ~= gui do
+				if p:IsA("GuiObject") and not p.Visible then return false end
+				p = p.Parent
+			end
+			return true
+		end
 		while alive do
 			rot = (rot + 3) % 360
-			for gr in pairs(shines) do
-				if gr.Parent then gr.Rotation = rot else shines[gr] = nil end
+			if window.Visible and not SPTS.uiBusy then
+				for gr in pairs(shines) do
+					if not gr.Parent then shines[gr] = nil
+					elseif shown(gr) then gr.Rotation = rot end
+				end
 			end
 			task.wait(1 / 30)
 		end
@@ -10575,6 +11862,16 @@ local function buildSlider(row, entry)
 	local suffix = entry.suffix or ""
 	local TRACK_W = 260
 	local value
+	-- optional entry.stops = the exact values the slider can have (spread evenly along the bar), e.g. 10,11,...,15,20,25...
+	local stops = entry.stops
+	local function stopIdx(v)
+		local bi, bd = 1, math.huge
+		for i, sv in ipairs(stops) do
+			local d = math.abs(sv - v)
+			if d < bd then bi, bd = i, d end
+		end
+		return bi
+	end
 
 	local valueLbl = label(row, "", RIGHT_X, 42, 17, C.text, Enum.Font.GothamMedium, Enum.TextXAlignment.Right)
 	valueLbl.Size = UDim2.fromOffset(70, 26)
@@ -10597,6 +11894,7 @@ local function buildSlider(row, entry)
 	-- Redraws the slider to its value.
 	local function render()
 		local a = (max > min) and (value - min) / (max - min) or 0
+		if stops then a = (#stops > 1) and (stopIdx(value) - 1) / (#stops - 1) or 0 end
 		fill.Size = UDim2.fromScale(a, 1)
 		knob.Position = UDim2.fromScale(a, 0.5)
 		valueLbl.Text = entry.format and entry.format(value) or (tostring(value) .. suffix)
@@ -10604,8 +11902,12 @@ local function buildSlider(row, entry)
 
 	-- Sets the slider value (rounded to the step) and fires its callback.
 	local function setValue(v, fire)
-		v = min + math.floor((v - min) / step + 0.5) * step
-		v = math.clamp(math.round(v * 10000) / 10000, min, max)
+		if stops then
+			v = stops[stopIdx(v)]
+		else
+			v = min + math.floor((v - min) / step + 0.5) * step
+			v = math.clamp(math.round(v * 10000) / 10000, min, max)
+		end
 		if v == value then return end
 		value = v
 		render()
@@ -10626,7 +11928,7 @@ local function buildSlider(row, entry)
 	-- Converts a mouse x position into a slider value.
 	local function fromX(x)
 		local a = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
-		setValue(min + a * (max - min), true)
+		if stops then setValue(stops[math.floor(a * (#stops - 1) + 0.5) + 1], true) else setValue(min + a * (max - min), true) end
 		if os.clock() - lastFlame > 0.12 then lastFlame = os.clock(); flame(knob, 0.45) end
 	end
 	hit.InputBegan:Connect(function(input)
@@ -11270,6 +12572,75 @@ local builders = {
 	end,
 }
 
+-- CARD POPUP: click a card (not its toggle / slider / ...) and it opens big: the full name, the FULL description (wrapped, nothing cut
+-- off) and the real control of that card (it is moved into the popup while it is open and goes back to the card when it closes).
+local CardPop = { cur = nil }
+do
+	local TextService = game:GetService("TextService")
+	local function plain(t) return (tostring(t or ""):gsub("<[^>]+>", "")) end
+	function CardPop.close()
+		local c = CardPop.cur
+		if not c then return end
+		CardPop.cur = nil
+		if c.conn then c.conn:Disconnect() end
+		if c.row and c.row.Parent then
+			for _, o in ipairs(c.moved) do if o.Parent == c.panel then o.Parent = c.row end end
+		end
+		c.back:Destroy()
+	end
+	function CardPop.open(row, entry, before)
+		CardPop.close()
+		if closeOpenDropdown then pcall(closeOpenDropdown) end
+		local W = 1066
+		local moved = {}
+		for _, o in ipairs(row:GetChildren()) do if not before[o] then moved[#moved + 1] = o end end
+		local back = new("TextButton", {
+			Name = "CardPopup", Size = UDim2.fromOffset(WINDOW_W, WINDOW_H), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1,
+			Text = "", AutoButtonColor = false, Active = true, ZIndex = 40, BorderSizePixel = 0,
+		}, window)
+		local panel = new("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 16), Size = UDim2.fromOffset(W, 240),
+			BackgroundColor3 = Color3.fromRGB(16, 16, 16), BorderSizePixel = 0, Active = true, ZIndex = 41,
+		}, back)
+		corner(panel, UDim.new(0, 20))
+		stroke(panel, C.stroke, 1.5)
+		badge(panel, nil, entry.icon or "▶", 48, 42, 48)
+		local nm = label(panel, entry.name or "", 92, 42, 22, C.text, Enum.Font.GothamMedium)
+		nm.Size = UDim2.fromOffset(640, 32)
+		new("Frame", { Position = UDim2.fromOffset(30, 84), Size = UDim2.fromOffset(W - 60, 1), BackgroundColor3 = C.stroke, BackgroundTransparency = 0.4, BorderSizePixel = 0 }, panel)
+		local desc = new("TextLabel", {
+			Position = UDim2.fromOffset(30, 100), Size = UDim2.fromOffset(W - 60, 24), BackgroundTransparency = 1, RichText = true,
+			TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+			TextSize = 18, Font = Enum.Font.Gotham, TextColor3 = C.text, Text = "",
+		}, panel)
+		local close = new("TextButton", {
+			Size = UDim2.fromOffset(110, 34), BackgroundColor3 = FIELD, BorderSizePixel = 0, AutoButtonColor = false,
+			Text = "Close", TextColor3 = C.text, TextSize = 16, Font = Enum.Font.GothamMedium,
+		}, panel)
+		corner(close, UDim.new(0, 10))
+		stroke(close, C.stroke, 1)
+		local function layout()
+			local txt = tostring(entry._desc and entry._desc.Text or entry.desc or "")
+			desc.Text = txt ~= "" and txt or "(no description)"
+			local ok, sz = pcall(function() return TextService:GetTextSize(plain(desc.Text), 18, Enum.Font.Gotham, Vector2.new(W - 60, 5000)) end)
+			local h = (ok and sz.Y or 40) + 6
+			desc.Size = UDim2.fromOffset(W - 60, h)
+			local total = 100 + h + 20 + 34 + 20
+			panel.Size = UDim2.fromOffset(W, math.max(total, 150))
+			close.Position = UDim2.fromOffset(W - 30 - 110, panel.Size.Y.Offset - 20 - 34)
+		end
+		layout()
+		for _, o in ipairs(moved) do o.Parent = panel end
+		local c = { row = row, panel = panel, back = back, moved = moved }
+		if entry._desc then c.conn = entry._desc:GetPropertyChangedSignal("Text"):Connect(layout) end
+		CardPop.cur = c
+		back.MouseButton1Click:Connect(CardPop.close)
+		close.MouseButton1Click:Connect(CardPop.close)
+		tween(back, { BackgroundTransparency = 0.45 }, 0.15)
+		tweenX(panel, { Position = UDim2.new(0.5, 0, 0.5, 0) }, 0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+	end
+end
+
 -- Builds a tab page from its entries (rows or sub-pages).
 local function buildScriptPage(tabName, entries)
 	local page = pages[tabName]
@@ -11282,6 +12653,8 @@ local function buildScriptPage(tabName, entries)
 			}, list)
 			corner(row, UDim.new(0, 20))
 			stroke(row, C.stroke, 1.5)
+			-- the whole card is a button: a click on it (not on its control) opens the Card popup. It sits first, so the controls are above it.
+			local hit = new("TextButton", { Name = "CardHit", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, BorderSizePixel = 0 }, row)
 
 			badge(row, nil, entry.icon or "▶", 48, 42, 48)
 			label(row, entry.name or "Unnamed", 92, 30, 19, C.text, Enum.Font.GothamMedium)
@@ -11291,6 +12664,8 @@ local function buildScriptPage(tabName, entries)
 			descLabel.Size = UDim2.fromOffset(entry.type == "configsave" and 500 or (entry.type == "info" and 940 or (narrow and 590 or 720)), 24)
 			descLabel.TextTruncate = Enum.TextTruncate.AtEnd
 			entry._desc = descLabel
+			local before = {}
+			for _, o in ipairs(row:GetChildren()) do before[o] = true end
 
 			entry._id = idPrefix .. "/" .. tostring(entry.name or i)
 			entry._row, entry._list, entry._order = row, list, i
@@ -11300,6 +12675,7 @@ local function buildScriptPage(tabName, entries)
 			else
 				warn("[WORST Hub] unknown control type: " .. tostring(entry.type))
 			end
+			hit.MouseButton1Click:Connect(function() CardPop.open(row, entry, before) end)
 		end
 	end
 
@@ -12141,6 +13517,18 @@ do
 						end
 					end
 				end
+				-- While the opening animation runs the idle texts stay completely hidden: their outline (the text stroke the hub adds to every
+				-- text) would still show as a ghost "Nothing queued" even with the text itself invisible.
+				local introRunning = FX.introA ~= nil
+				for _, idle in ipairs(record.homeIdle or {}) do
+					if idle.Parent then
+						if introRunning then
+							if idle.TextStrokeTransparency < 1 then idle.TextStrokeTransparency = 1 end
+						elseif idle.TextStrokeTransparency >= 1 and (PERF.TEXT_OUTLINE or idle.TextSize >= PERF.OUTLINE_MIN_SIZE) then
+							idle.TextStrokeTransparency = 0.55   -- (what the hub gives every text; back after the opening)
+						end
+					end
+				end
 				for i, idle in ipairs(FX.introA == nil and record.homeIdle or {}) do   -- (not while the opening animation runs)
 					if idle.Parent then
 						idle.Text = (#want == 0 and i == 1) and "Idle - nothing is running" or "Nothing queued"
@@ -12225,15 +13613,26 @@ do
 		clr.MouseEnter:Connect(function() tween(clr, { BackgroundColor3 = RUN_HOVER }, 0.12) end)
 		clr.MouseLeave:Connect(function() tween(clr, { BackgroundColor3 = RUN_IDLE }, 0.12) end)
 
-		local list = new("ScrollingFrame", {
-			Position = UDim2.fromOffset(322, 201), Size = UDim2.fromOffset(1084, 640), BackgroundTransparency = 1, BorderSizePixel = 0,
+		-- the page scrolls: box 1 = the log lines (exactly 10 visible, slide inside it for the rest), box 2 = the Updates list below it
+		local outer = new("ScrollingFrame", {
+			Position = UDim2.fromOffset(322, 226), Size = UDim2.fromOffset(1090, 620), BackgroundTransparency = 1, BorderSizePixel = 0,
 			ScrollBarThickness = 4, ScrollBarImageColor3 = C.stroke, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 			ScrollingDirection = Enum.ScrollingDirection.Y,
 		}, page)
+		new("UIListLayout", { Padding = UDim.new(0, 14), SortOrder = Enum.SortOrder.LayoutOrder }, outer)
+		new("UIPadding", { PaddingTop = UDim.new(0, 2), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 12) }, outer)
+		local logsBox = new("Frame", { LayoutOrder = 1, Size = UDim2.fromOffset(1060, 618), BackgroundColor3 = C.card, BackgroundTransparency = 0.5, BorderSizePixel = 0 }, outer)
+		corner(logsBox, UDim.new(0, 16))
+		stroke(logsBox, C.stroke, 1.5)
+		local list = new("ScrollingFrame", {
+			Position = UDim2.fromOffset(8, 7), Size = UDim2.fromOffset(1044, 604), BackgroundTransparency = 1, BorderSizePixel = 0,
+			ScrollBarThickness = 4, ScrollBarImageColor3 = C.stroke, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+			ScrollingDirection = Enum.ScrollingDirection.Y,
+		}, logsBox)
 		new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
 		new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 8) }, list)
 		local empty = new("TextLabel", {
-			LayoutOrder = 1e9, Size = UDim2.fromOffset(1066, 52), BackgroundTransparency = 1, Text = "Nothing yet. Things show up here as they happen.",
+			LayoutOrder = 1e9, Size = UDim2.fromOffset(1030, 52), BackgroundTransparency = 1, Text = "Nothing yet. Things show up here as they happen.",
 			TextColor3 = C.sub, TextSize = 16, Font = Enum.Font.Gotham,
 		}, list)
 
@@ -12243,10 +13642,56 @@ do
 			return string.format("%02d:%02d:%02d", d.hour, d.min, d.sec)
 		end
 		local rows, order = {}, 0
+		-- PAGES (pills under the title): All / Hunt / Training / Deaths / Quests / Buy / Anti / TP / System. Each log line belongs to one page.
+		local rowCat = setmetatable({}, { __mode = "k" })
+		local function catOf(e)
+			local k, t = e.kind, tostring(e.text or "")
+			if k == "hunt" then return "Hunt" end
+			if k == "death" then return "Deaths" end
+			if k == "quest" or k == "talk" then return "Quests" end
+			if k == "buy" then return "Buy" end
+			if k == "stage" or k == "weight" or k == "retreat" then return "Training" end
+			if t:find("^Hunt") or t:find("^Quick Kill") then return "Hunt" end
+			if t:find("^Anti") or t:find("^Show Aura") or t:find("^Server") or t:find("^Moved by") or t:find("^You teleported")
+				or t:find("^Teleport") or t:find("^Tween") then return "Anti / TP" end
+			if t:find("^Moved ") or t:find("^Estimate check") or t:find("^Flying") or t:find("^The jump") or t:find("^No ")
+				or t:find("^Couldn") then return "Training" end
+			return "System"
+		end
+		local curPage = "All"
+		local pillBtns = {}
+		local function applyFilter()
+			local any = false
+			for _, r in ipairs(rows) do
+				local vis = (curPage == "All") or (rowCat[r] == curPage)
+				if r.Visible ~= vis then r.Visible = vis end
+				if vis then any = true end
+			end
+			empty.Visible = not any
+			empty.Text = (#rows == 0) and "Nothing yet. Things show up here as they happen." or "Nothing on this page yet."
+			list.CanvasPosition = Vector2.zero
+			for nm, b in pairs(pillBtns) do b.BackgroundColor3 = (nm == curPage) and Color3.fromRGB(58, 58, 58) or Color3.fromRGB(28, 28, 28) end
+		end
+		do
+			local px = 326
+			for _, nm in ipairs({ "All", "Hunt", "Training", "Deaths", "Quests", "Buy", "Anti / TP", "System" }) do
+				local w = 34 + #nm * 9
+				local b = new("TextButton", {
+					Position = UDim2.fromOffset(px, 186), Size = UDim2.fromOffset(w, 34), BackgroundColor3 = Color3.fromRGB(28, 28, 28), AutoButtonColor = false,
+					Text = nm, TextColor3 = Color3.fromRGB(235, 235, 235), TextSize = 15, Font = Enum.Font.GothamMedium,
+				}, page)
+				corner(b, UDim.new(0, 12))
+				stroke(b, C.stroke, 1)
+				pillBtns[nm] = b
+				b.MouseButton1Click:Connect(function() curPage = nm applyFilter() end)
+				px = px + w + 8
+			end
+			pillBtns["All"].BackgroundColor3 = Color3.fromRGB(58, 58, 58)
+		end
 		local function addRow(e)
 			order = order - 1   -- smaller LayoutOrder = higher up: the newest line is on top
 			local r = new("Frame", {
-				LayoutOrder = order, Size = UDim2.fromOffset(1066, 52), BackgroundColor3 = C.card, BackgroundTransparency = CARD_T, BorderSizePixel = 0,
+				LayoutOrder = order, Size = UDim2.fromOffset(1030, 52), BackgroundColor3 = C.card, BackgroundTransparency = CARD_T, BorderSizePixel = 0,
 			}, list)
 			corner(r, UDim.new(0, 14))
 			stroke(r, C.stroke, 1, 0.3)
@@ -12254,12 +13699,14 @@ do
 			local tl = label(r, clockText(e.t), 62, 26, 14, C.sub, Enum.Font.GothamMedium)
 			tl.Size, tl.RichText = UDim2.fromOffset(80, 20), false
 			local tx = label(r, e.text, 140, 26, 16, C.text, Enum.Font.Gotham)
-			tx.Size, tx.RichText, tx.TextTruncate = UDim2.fromOffset(910, 24), false, Enum.TextTruncate.AtEnd
+			tx.Size, tx.RichText, tx.TextTruncate = UDim2.fromOffset(874, 24), false, Enum.TextTruncate.AtEnd
 			rows[#rows + 1] = r
-			if #rows > SPTS.LOG_MAX then rows[1]:Destroy(); table.remove(rows, 1) end
-			empty.Visible = false
+			rowCat[r] = catOf(e)
+			r.Visible = (curPage == "All") or (rowCat[r] == curPage)
+			if #rows > 100 then rows[1]:Destroy(); table.remove(rows, 1) end   -- (only the newest 100 lines are drawn: fewer pieces = faster)
+			if r.Visible then empty.Visible = false end
 		end
-		for _, e in ipairs(SPTS.logs) do addRow(e) end
+		for i = math.max(1, #SPTS.logs - 99), #SPTS.logs do addRow(SPTS.logs[i]) end
 
 		local dirty = false
 		table.insert(SPTS.logListeners, function(e)
@@ -12272,7 +13719,7 @@ do
 			for _, r in ipairs(rows) do r:Destroy() end
 			rows = {}
 			table.clear(SPTS.logs)
-			empty.Visible = true
+			empty.Visible, empty.Text = true, "Nothing yet. Things show up here as they happen."
 			dirty = true
 		end)
 		task.spawn(function()   -- logs.txt, written at most every 5 seconds
@@ -12289,6 +13736,150 @@ do
 				end
 			end
 		end)
+	end
+
+	-- UPDATES box (under the log lines): every update we make, newest first. Add the next update at the TOP of SPTS.UPDATES.
+	SPTS.UPDATES = {
+		{ title = "Sinstick v1.3", lines = {
+			"Author's Updates 1-32 merged into Sinstick. Differences from the author's version:",
+			"Special = your UserId in SPECIAL_IDS (top of the script), not the loader. Hops / Auto Execute load the Sinstick repo, not the loader.",
+			"Under the Map (Risky): every Special account (the author's 3-account list is not used). Website / phone dashboard page left out.",
+			"Kept: Hop if fix, strict Server Count auto hop with a fresh server list, Hop until below v1.17 (5 s countdown), no Auto Kill death lock.",
+		} },
+		{ title = "Update 32  ·  4 Dec 2026", lines = {
+			"Under the Map (Risky) is now only for 3 accounts. Everyone else does not see the toggle and it can never turn on.",
+		} },
+		{ title = "Update 31  ·  4 Dec 2026", lines = {
+			"Respawn Wait slider: now starts at 10 s. It goes up 1 s at a time until 15 s, then 5 s at a time (up to 5 minutes).",
+		} },
+		{ title = "Update 30  ·  4 Dec 2026", lines = {
+			"Avoid Radius slider now goes up to 1000 studs (was 300).",
+		} },
+		{ title = "Update 29  ·  4 Dec 2026", lines = {
+			"Show Aura + Round Radius ON: a see-through grey ball (the real shape of the check) now shows around you, on top of the flat circle. Round Radius OFF: only the flat circle.",
+		} },
+		{ title = "Update 28  ·  4 Dec 2026", lines = {
+			"Show Aura: the circle now shows whenever Show Aura is ON. Before, it also needed Hop If Player Near Spot on, Body Toughness training and something working, so it was often hidden.",
+		} },
+		{ title = "Update 27  ·  4 Dec 2026", lines = {
+			"New toggle \"Round Radius\" (default ON = same as before). ON: the Avoid Radius is a ball, so a player above or below you counts. OFF: flat - only players at about your height (10 studs up/down) inside the radius count. It is used by Hop If Player Near Spot and Hop for all (Test).",
+		} },
+		{ title = "Update 26  ·  4 Dec 2026", lines = {
+			"New test toggle \"Hop for all (Test)\" (Hop If Player Near Spot area): whatever you are doing, a player inside the Avoid Radius around you shows a pop-up saying the hub would hop. It does not really hop. The pop-up disappears when they leave the radius.",
+		} },
+		{ title = "Update 25  ·  4 Dec 2026", lines = {
+			"Under the Map (Risky): new icon (the old one showed as an empty box).",
+		} },
+		{ title = "Update 24  ·  4 Dec 2026", lines = {
+			"Hop / rejoin (Auto Execute): the loader address now ends with a changing number, so the executor can't reuse an old cached copy of the loader (that is why a loader update did not show up).",
+		} },
+		{ title = "Update 23  ·  4 Dec 2026", lines = {
+			"Under the Map (Risky) now works for EVERY NPC (all have an under-the-map CFrame). Rules per NPC: (1) Total Power (Fist + Body) must reach the minimum - Rogue 20Qi, the others their recommended TP; (2) at the NORMAL spot one Sphere Punch must take 30% of its HP - passed = it hunts from under the map from then on (saved); not passed = it trains until your FIST (only Fist, not Body Toughness) is enough, then tests again.",
+			"Strongest + Under the Map picks the strongest NPC that passes those rules. It still ignores \"died here\" and Too Tough. New CFrame for Rogue + Slayer.",
+		} },
+		{ title = "Update 22  ·  4 Dec 2026", lines = {
+			"Logs (System): one line at start - \"Version: Special / Normal | account: <name> | why\". It says if the loader set Special, if the loader said Normal (name not in its list), or if there was no loader flag (hub run directly / old autoexecute).",
+		} },
+		{ title = "Update 21  ·  4 Dec 2026", lines = {
+			"Under the Map (Risky) now has a minimum: Rogue needs 20Qi Total Power (Fist + Body, the real bare minimum); Slayer follows its recommended Total Power (the Wiki / board number); Rogue + Slayer needs both. Under the minimum it trains and the status says what it needs. It still ignores \"died here\" and Too Tough.",
+		} },
+		{ title = "Update 20  ·  4 Dec 2026", lines = {
+			"Under the Map (Risky) now also works for the target \"Rogue + Slayer\": it has its own under-the-map CFrame (one spot that reaches both). Same rules: no requirement / \"died here\" / Too Tough checks while the toggle is ON.",
+		} },
+		{ title = "Update 19  ·  4 Dec 2026", lines = {
+			"Hunt: the toggle \"Don't Die\" is now \"Under the Map (Risky)\" (Special only). Rogue's normal CFrame is back; the new low CFrame (far enough that they can't hit you, close enough that they spawn) is only used when this toggle is ON.",
+			"Slayer got its own under-the-map CFrame too. ON = Rogue and Slayer are hunted from there, with no requirement / \"died here\" / Too Tough checks. Any other Target while it is ON goes to Rogue. Rogue + Slayer keeps its old spot.",
+		} },
+		{ title = "Update 18  ·  4 Dec 2026", lines = {
+			"Hunt > Kill: new toggle \"Don't Die\" (Special only, under Pull enemies). ON = Auto Kill goes to Rogue's CFrame and hunts Rogue there, whatever the Target says, and does not care about the requirement, the \"died here\" lock or Too Tough for Rogue. Only Rogue for now. The low-HP rule (under 40%) still applies.",
+		} },
+		{ title = "Update 17  ·  4 Dec 2026", lines = {
+			"Hunt: Rogue has a new CFrame (the spot you stand on while fighting Rogue). Rogue + Slayer keeps its own spot.",
+		} },
+		{ title = "Update 16  ·  4 Dec 2026", lines = {
+			"Hop / rejoin (Auto Execute) now loads the SPTS Loader file (Serverhop repo) instead of the hub itself. The router checks the account name again, sets Special / Normal and loads the hub, so the check is never lost.",
+		} },
+		{ title = "Update 15  ·  4 Dec 2026", lines = {
+			"Normal now trains exactly like Special: same Main / Sub Train lists, and Auto Quest uses the chain, the dumbbell (Fist Weight) and Psychic + Body Toughness the same way, so Main Quests work the same. Normal only misses the extras: Shop tab, Servers page, Players page, and the Hunt tab needs a key.",
+		} },
+		{ title = "Update 14  ·  4 Dec 2026", lines = {
+			"Server hop / Auto Execute: the script that runs again in the new server now carries your Special / Normal flag. Before, a hop would have started every account as Normal.",
+		} },
+		{ title = "Update 13  ·  4 Dec 2026", lines = {
+			"Webhook: new switch \"Edit One Message\" (on by default). ONE status message edits itself instead of sending a new one each time: what you train, tokens, what the hub is doing and running totals (deaths, hunt kills, quests, hops, problems). The bar turns red / amber / green for 10 min after a player kill or safety hop / staff teleport / Main Quest. \"Edit Every\" sets how often (10-120 s); hops and staff teleports edit it right away.",
+			"Webhook: new switch \"Logs Message\" (off by default): a second message that edits itself every minute with the newest log lines that fit.",
+			"The message IDs are saved with the link, so after a rejoin the hub keeps editing the same messages (a deleted message is posted again). Off = the old digest messages.",
+		} },
+		{ title = "Update 12  ·  4 Dec 2026", lines = {
+			"Hop If Player Near Spot (Anti Report) now only works while the training is Body Toughness - that includes Body Chains and Death Grind. With Fist / Psychic / Movement / Jump a player near the spot no longer makes the hub hop. The Show Aura circle follows the same rule.",
+		} },
+		{ title = "Update 11  ·  4 Dec 2026", lines = {
+			"Normal / Special is back: the loader sets getgenv().SPTS_SPECIAL = true for Special accounts. Special: all Main Train / Sub Train options, Shop tab, Hunt without a key, Players page, Servers page. Normal: shorter Sub Train lists, no Shop / Servers, Hunt tab needs a key. Without the flag the hub runs as Normal.",
+		} },
+		{ title = "Update 10  ·  3 Dec 2026", lines = {
+			"Minimize on PC: no shrinking (it cost about 5 FPS). The window disappears at once and the W bubble pops in; press the bubble or the minimize key and the window is back right away, same place, tab and scroll. Phone is unchanged (it still shrinks).",
+		} },
+		{ title = "Update 9  ·  3 Dec 2026", lines = {
+			"Minimize on PC: the shrinking and the W bubble are back (press the bubble or the minimize key to open). The window is only hidden, not unloaded, and its contents stay invisible while it shrinks, so it stays light. Update 8's instant-disappear is gone.",
+		} },
+		{ title = "Update 8  ·  3 Dec 2026", lines = {
+			"Minimize on PC: the window just disappears (no shrinking, no bubble) and nothing can be pressed; the minimize key (Settings) shows it again, right where it was. On a phone nothing changed: the bubble stays.",
+		} },
+		{ title = "Update 7  ·  3 Dec 2026", lines = {
+			"FPS: while the window opens or closes, only the empty frame is drawn - the contents come back at the end - and the border light / ash / glow pause meanwhile. The turning shine on rare cards now only runs for cards you can see.",
+			"Logs draw only the newest 100 lines (the saved log file still keeps 200).",
+			"Open / close the window again: the Speed test lines in Logs show if it got better.",
+		} },
+		{ title = "Update 6  ·  3 Dec 2026", lines = {
+			"Logs pages: buttons under the title - All, Hunt, Training, Deaths, Quests, Buy, Anti / TP, System. Each log line goes to one page, so you can see which is for which.",
+		} },
+		{ title = "Update 5  ·  3 Dec 2026", lines = {
+			"Speed test (for the FPS drops): every time you open or close the window, the hub writes one Logs line: 'Speed test - Open window: 31 FPS during it (normal 60) | worst frame 120 ms | 8 slow frames'. A tab click writes a line only when it was slow.",
+			"Open and close the window a few times and send me those lines - they show which action costs the FPS.",
+		} },
+		{ title = "Update 4  ·  3 Dec 2026", lines = {
+			"Quick Kill (Hunt, needs Pull enemies): when one Sphere Punch is enough to kill the strongest NPC of the target, the hub teleports straight onto the CFrame, pulls and punches once right away, then goes on (next target, or back to training) as soon as they are dead.",
+			"The hub learns your damage by itself from real punches (saved in hunt_dmg.json), so the first fights are normal. A kill counts as 'at least that much'.",
+			"If they are not dead 1.6 s after the quick punch, it fights normally for the rest of that visit and learns the damage again. Logs: 'Quick Kill at ...' and 'Hunt damage: ...'.",
+		} },
+		{ title = "Update 3  ·  3 Dec 2026", lines = {
+			"Hunt check (Logs): when Pull enemies is on, a pulled NPC that takes no damage for 3 s gets one Logs line (health, ForceField, the model's attributes). When it finally takes damage, another line says how long it took. Use it to see if NPCs are pulled before they are active.",
+		} },
+		{ title = "Update 2  ·  3 Dec 2026", lines = {
+			"Fist Weight: when Main Train is Fist Weight and a dumbbell is ready, Auto Train waits for nothing - not for Auto Kill (Hunt), not for the respawn wait. Only the anti parts (Anti Report idle, Anti Staff) can hold it.",
+		} },
+		{ title = "Update 1  ·  3 Dec 2026", lines = {
+			"Logs: shows 10 lines in a box you can slide through to see the rest.",
+			"New Updates box (this one): lists every update we make from now on, newest first.",
+			"Teleport cover is OFF for now (no black screen around moves).",
+		} },
+	}
+	do
+		local outer
+		for _, o in ipairs(page and page:GetChildren() or {}) do if o:IsA("ScrollingFrame") then outer = o end end
+		if outer then
+			local head = new("TextLabel", {
+				LayoutOrder = 2, Size = UDim2.fromOffset(1060, 28), BackgroundTransparency = 1, Text = "Updates", TextXAlignment = Enum.TextXAlignment.Left,
+				TextColor3 = C.text, TextSize = 22, Font = Enum.Font.GothamBold, RichText = false,
+			}, outer)
+			local box = new("Frame", { LayoutOrder = 3, Size = UDim2.fromOffset(1060, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, outer)
+			new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }, box)
+			for i, u in ipairs(SPTS.UPDATES) do
+				local card = new("Frame", { LayoutOrder = i, Size = UDim2.fromOffset(1060, 0), AutomaticSize = Enum.AutomaticSize.Y,
+					BackgroundColor3 = C.card, BackgroundTransparency = CARD_T, BorderSizePixel = 0 }, box)
+				corner(card, UDim.new(0, 14))
+				stroke(card, C.stroke, 1, 0.3)
+				new("UIPadding", { PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 12), PaddingLeft = UDim.new(0, 18), PaddingRight = UDim.new(0, 18) }, card)
+				new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, card)
+				new("TextLabel", { LayoutOrder = 0, Size = UDim2.new(1, 0, 0, 24), BackgroundTransparency = 1, Text = u.title, TextXAlignment = Enum.TextXAlignment.Left,
+					TextColor3 = C.text, TextSize = 18, Font = Enum.Font.GothamMedium, RichText = false }, card)
+				for j, line in ipairs(u.lines) do
+					new("TextLabel", { LayoutOrder = j, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1,
+						Text = "•  " .. line, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+						TextColor3 = C.sub, TextSize = 16, Font = Enum.Font.Gotham, RichText = false }, card)
+				end
+			end
+		end
 	end
 
 	-- DEATHS: who / what killed you
@@ -12316,6 +13907,14 @@ do
 	-- hub didn't just teleport you (SPTS.lastHubTp), it is the game (or another script) moving you. Written to the Logs.
 	do
 		local lastPos, lastLog = nil, 0
+		-- THE GAME'S OWN TELEPORT (key V, when Limitless Teleport is off): when you press V, the next big jump in the next VTP_WINDOW
+		-- seconds is yours, not a staff member's: it is logged as "You teleported (V)" and Anti Staff ignores it.
+		SPTS.VTP_WINDOW = 15
+		connect(game:GetService("UserInputService").InputBegan, function(input)
+			if input.KeyCode == Enum.KeyCode.V and not game:GetService("UserInputService"):GetFocusedTextBox() then
+				SPTS.lastVPress = os.clock()
+			end
+		end)
 		connect(player.CharacterAdded, function() lastPos = nil end)
 		connect(game:GetService("RunService").Heartbeat, function(dt)
 			local c = player.Character
@@ -12329,9 +13928,13 @@ do
 				if d > SPTS.TP_LOG_MIN and d > expected + 3 and sinceHub > 0.5 and os.clock() - lastLog > 0.25 then
 					lastLog = os.clock()
 					local spot = SPTS.currentSpot and SPTS.currentSpot.name
-					SPTS.log("info", ("Moved by something else: %d studs%s (last hub teleport %s ago)"):format(
-						math.floor(d + 0.5), spot and (" - spot: " .. spot) or "",
-						sinceHub < 600 and (string.format("%.1f", sinceHub) .. " s") or "a long time"))
+					if os.clock() - (SPTS.lastVPress or -999) < SPTS.VTP_WINDOW then
+						SPTS.log("info", ("You teleported (V): %d studs"):format(math.floor(d + 0.5)))
+					else
+						SPTS.log("info", ("Moved by something else: %d studs%s (last hub teleport %s ago)"):format(
+							math.floor(d + 0.5), spot and (" - spot: " .. spot) or "",
+							sinceHub < 600 and (string.format("%.1f", sinceHub) .. " s") or "a long time"))
+					end
 				end
 			end
 			lastPos = pos
@@ -12592,12 +14195,35 @@ local function clampBubble(x, y)
 	return math.clamp(x, 0, vp.X - BUBBLE), math.clamp(y, 0, vp.Y - BUBBLE)
 end
 
+-- WHILE THE WINDOW GROWS / SHRINKS only the empty frame (and its border) is drawn: every direct piece of content is hidden for the
+-- animation and shown again at the end. (Scaling every card with its border + corners on each frame was the FPS drop.) Effects pause too.
+local hiddenKids = nil
+local function hideContents()
+	SPTS.uiBusy = true
+	hiddenKids = {}
+	for _, c in ipairs(window:GetChildren()) do
+		if c:IsA("GuiObject") and c.Visible then
+			hiddenKids[#hiddenKids + 1] = c
+			c.Visible = false
+		end
+	end
+end
+local function showContents()
+	for _, c in ipairs(hiddenKids or {}) do
+		if c.Parent then c.Visible = true end
+	end
+	hiddenKids = nil
+	SPTS.uiBusy = false
+end
+
 -- Minimizes the hub into the small bubble.
 minimize = function()
 	if minimized or animating or not alive then return end
 	animating = true
 	mode = nil
+	if SPTS.speedTest then pcall(SPTS.speedTest, "Close window", 0.9, true) end
 	if closeOpenDropdown then closeOpenDropdown() end
+	local onPc = not (SPTS.onPhone and SPTS.onPhone())
 	scrollKeep = {}   -- saved BEFORE the shrink animation: shrinking the window clamps the scroll back to the top
 	for _, d in ipairs(window:GetDescendants()) do
 		if d:IsA("ScrollingFrame") then scrollKeep[d] = d.CanvasPosition end
@@ -12609,13 +14235,17 @@ minimize = function()
 		local bx, by = clampBubble(savedPos.X + 14, savedPos.Y + 14)
 		bubblePos = Vector2.new(bx, by)
 	end
-
-	tw(window, { Position = UDim2.fromOffset(bubblePos.X, bubblePos.Y) }, 0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-	local t = tw(uiScale, { Scale = MIN_SHRINK }, 0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
-	t.Completed:Wait()
-	if not alive then return end
-
-	window.Visible = false
+	if onPc then   -- PC: no shrinking (it cost FPS) - the window just disappears, the bubble pops in
+		window.Visible = false
+	else
+		hideContents()
+		tw(window, { Position = UDim2.fromOffset(bubblePos.X, bubblePos.Y) }, 0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		local t = tw(uiScale, { Scale = MIN_SHRINK }, 0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+		t.Completed:Wait()
+		if not alive then return end
+		window.Visible = false
+		showContents()
+	end   -- (the window is hidden now: the contents are ready for the next open)
 	bubble.Position = UDim2.fromOffset(bubblePos.X, bubblePos.Y)
 	bubbleScale.Scale = 0
 	bubble.Visible = true
@@ -12628,6 +14258,15 @@ end
 restore = function()
 	if not minimized or animating or not alive then return end
 	animating = true
+	if SPTS.speedTest then pcall(SPTS.speedTest, "Open window", 0.9, true) end
+
+	if not (SPTS.onPhone and SPTS.onPhone()) then   -- PC: the window comes back at once, right where it was
+		window.Visible = true
+		bubble.Visible = false
+		minimized = false
+		animating = false
+		return
+	end
 
 	local vp = viewport()
 	local tx = math.clamp(savedPos.X, -WINDOW_W * savedScale + 120, vp.X - 120)
@@ -12636,6 +14275,7 @@ restore = function()
 	tw(bubbleScale, { Scale = 0 }, 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 	window.Position = UDim2.fromOffset(bubblePos.X, bubblePos.Y)
 	uiScale.Scale = MIN_SHRINK
+	hideContents()
 	window.Visible = true
 	task.spawn(function()   -- the lists re-measure themselves while the window grows back, so keep putting the scroll back for a moment
 		local t0 = os.clock()
@@ -12650,6 +14290,7 @@ restore = function()
 	local t = tw(uiScale, { Scale = savedScale }, 0.42)
 	t.Completed:Wait()
 	if not alive then return end
+	showContents()
 	bubble.Visible = false
 	minimized = false
 	animating = false
@@ -12671,7 +14312,7 @@ local stripToggles = new("TextButton", {
 	Text = "", ZIndex = 71,
 }, strip)
 corner(stripToggles, UDim.new(0, 14))
-new("UIStroke", { Color = C.stroke, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, stripToggles)
+local stripBtnStroke = new("UIStroke", { Color = C.stroke, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, stripToggles)
 local stripToggleText = new("TextLabel", {
 	Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(190, 40), BackgroundTransparency = 1, Text = "Toggles (0)",
 	TextColor3 = C.text, TextSize = 16, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 72,
@@ -12705,10 +14346,11 @@ local stripList = new("ScrollingFrame", {
 	BorderSizePixel = 0, ScrollBarThickness = 3, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ZIndex = 80,
 }, strip)
 corner(stripList, UDim.new(0, 12))
-new("UIStroke", { Color = C.stroke, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, stripList)
+local stripListStroke = new("UIStroke", { Color = C.stroke, Thickness = 1, Transparency = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, stripList)
 new("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2) }, stripList)
 new("UIPadding", { PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 4), PaddingLeft = UDim.new(0, 6) }, stripList)
 local stripOn, stripOpen, stripSig = false, false, nil
+local stripListH, stripAnimUntil = 40, 0
 
 local function stripDuration(sec)
 	sec = math.floor(sec or 0)
@@ -12739,7 +14381,7 @@ end
 local function stripRefresh()
 	local names = onToggles()
 	stripToggleText.Text = ("Toggles (%d)"):format(#names)
-	stripChev.Rotation = stripOpen and 180 or 0
+
 	local sig = table.concat(names, "|")
 	if sig ~= stripSig then
 		stripSig = sig
@@ -12755,7 +14397,8 @@ local function stripRefresh()
 				TextSize = 14, Font = Enum.Font.Gotham, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 81 }, stripList)
 		end
 	end
-	stripList.Size = UDim2.fromOffset(238, math.min(math.max(#names, 1) * 28 + 12, 210))
+	stripListH = math.min(math.max(#names, 1) * 28 + 12, 210)
+	if stripOpen and os.clock() > stripAnimUntil then stripList.Size = UDim2.fromOffset(238, stripListH) end   -- (not while it is opening / closing)
 	local t, nm = "no estimate", "Main Quest"
 	local ok, q = pcall(function() return SPTS.questEstimate and SPTS.questEstimate() end)
 	if ok and type(q) == "table" then
@@ -12767,16 +14410,58 @@ local function stripRefresh()
 	if stripQuest.Text ~= t then stripQuest.Text = t end
 	if stripQuestName.Text ~= nm then stripQuestName.Text = nm end
 end
-stripToggles.MouseButton1Click:Connect(function()
-	stripOpen = not stripOpen
-	stripList.Visible = stripOpen
-	stripRefresh()
-end)
+-- the same animation as the hub's dropdowns: the list grows out of the field (Quint), the items fade in one after another,
+-- the chevron turns (Back), the field lights up; closing fades the items and folds the list back
+local stripGen = 0
+local function stripSetOpen(open)
+	if open == stripOpen then return end
+	stripOpen = open
+	stripGen = stripGen + 1
+	local my = stripGen
+	if open then
+		stripRefresh()
+		stripAnimUntil = os.clock() + 0.4
+		stripList.Visible = true
+		stripList.BackgroundTransparency = 1
+		stripList.Size = UDim2.fromOffset(238, 0)
+		stripList.Position = UDim2.fromOffset(12, 48)
+		stripListStroke.Transparency = 1
+		local i = 0
+		for _, c in ipairs(stripList:GetChildren()) do
+			if c:IsA("TextLabel") then
+				i = i + 1
+				c.TextTransparency = 1
+				task.delay((i - 1) * 0.03, function() if my == stripGen and c.Parent then tweenX(c, { TextTransparency = 0 }, 0.2) end end)
+			end
+		end
+		tweenX(stripList, { Size = UDim2.fromOffset(238, stripListH), Position = UDim2.fromOffset(12, 56), BackgroundTransparency = 0 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+		tweenX(stripListStroke, { Transparency = 0 }, 0.25)
+		tweenX(stripChev, { Rotation = 180 }, 0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+		tweenX(stripToggles, { BackgroundColor3 = FIELD_HOVER }, 0.15)
+		tweenX(stripBtnStroke, { Color = C.accent }, 0.2)
+	else
+		stripAnimUntil = os.clock() + 0.3
+		tweenX(stripChev, { Rotation = 0 }, 0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+		tweenX(stripToggles, { BackgroundColor3 = FIELD }, 0.2)
+		tweenX(stripBtnStroke, { Color = C.stroke }, 0.25)
+		for _, c in ipairs(stripList:GetChildren()) do
+			if c:IsA("TextLabel") then tweenX(c, { TextTransparency = 1 }, 0.12) end
+		end
+		tweenX(stripListStroke, { Transparency = 1 }, 0.16)
+		tweenX(stripList, { Size = UDim2.fromOffset(238, 0), Position = UDim2.fromOffset(12, 48), BackgroundTransparency = 1 }, 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		task.delay(0.22, function() if my == stripGen then stripList.Visible = false end end)
+	end
+end
+stripToggles.MouseButton1Click:Connect(function() stripSetOpen(not stripOpen) end)
+stripToggles.MouseEnter:Connect(function() if not stripOpen then tweenX(stripToggles, { BackgroundColor3 = FIELD_HOVER }, 0.15) end end)
+stripToggles.MouseLeave:Connect(function() if not stripOpen then tweenX(stripToggles, { BackgroundColor3 = FIELD }, 0.2) end end)
 -- hides the hub (no bubble) and shows the box; or brings the hub back
 local function stripShowHub()
 	if not stripOn then return end
 	stripOn, stripOpen = false, false
+	stripGen = stripGen + 1
 	strip.Visible, stripList.Visible = false, false
+	stripChev.Rotation, stripToggles.BackgroundColor3, stripBtnStroke.Color = 0, FIELD, C.stroke
 	window.Visible = true
 	record.miniStripOn = false
 end
@@ -12787,6 +14472,7 @@ record.miniUi = function()
 	if stripOn then return true end
 	if closeOpenDropdown then closeOpenDropdown() end
 	stripOn, stripOpen, stripSig = true, false, nil
+	stripGen = stripGen + 1
 	record.miniStripOn = true
 	window.Visible = false
 	stripList.Visible = false
@@ -13175,6 +14861,7 @@ do
 
 	for _, d in ipairs(window:GetDescendants()) do Config.readable(d) end
 	window.DescendantAdded:Connect(function(d) if alive then Config.readable(d) end end)
+	for _, idle in ipairs(record.homeIdle or {}) do idle.TextStrokeTransparency = 1 end   -- (the Home idle texts stay hidden until the opening is over)
 
 	FX.introA = 0   -- the ash particles / bottom glow multiply their own transparency with this (they rewrite it every frame)
 	add(window)
@@ -13182,7 +14869,11 @@ do
 	local addConn = window.DescendantAdded:Connect(function(d) if alive then add(d) end end)
 	for _, e in ipairs(rec) do put(e, 0) end   -- completely invisible
 	record.introPending = false
-	window.Visible = true   -- now it is safe to show the (fully transparent) window: the animation fades it in from nothing
+	-- (the window stays HIDDEN while the small "Verified" card shows: nothing of the hub may be seen until it starts to grow - it is shown
+	--  right before the grow / fade-in loop below). Failsafe: if the opening never gets that far, the window is shown after a while.
+	task.delay(45, function()
+		if alive and not record.openingStarted then record.openingStarted = true FX.introA = nil window.Visible = true end
+	end)
 
 	------------------------------------------------ the pen: a wipe mask (left -> right) used for strokes and for writing text
 	-- p = 0 nothing shows, p = 1 everything shows; the edge in between is where the "pen" is
@@ -13514,6 +15205,8 @@ do
 				return k >= 1
 			end
 		end
+		record.openingStarted = true
+		window.Visible = true   -- the small card is done: now the (fully transparent) window may show, and the grow / fade-in starts
 		-- SAFETY NET: if the animation ever breaks, it stops right there and the hub is shown normally anyway
 		-- (everything visible, the click blocker removed, and your saved configuration still loaded).
 		while alive do
@@ -13644,4 +15337,7 @@ connect(UserInputService.InputBegan, function(input, gameProcessed)
 		task.spawn(minimize)
 	end
 end)
+
+
+
 print("[WORST Hub] UI loaded.")
