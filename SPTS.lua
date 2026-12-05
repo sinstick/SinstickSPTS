@@ -1,4 +1,4 @@
---// =====================================================================================================
+--// (1.4) =====================================================================================================
 --// WORST Hub (Super Power Training Simulator)
 --//   * Home     : welcome line, PLAYER STATUS card (your 5 SPTS stats), 4 right-hand status cards, Discord card (Ping / FPS / Executor)
 --//   * Main     : Train (Main / Sub Train, BT Chain, Death Grind, Auto Train ...), Quest (Auto Quest, Auto Claim), Teleport
@@ -136,7 +136,7 @@ SPTS.MOVE_SUB = "Movement/Jump"
 SPTS.SUB_OPTIONS = { "Fist + Move/Jump", "Fist Strength", "Movement/Jump", "Psychic", "Chain", "None" }   -- every option (each Main Train shows its own part)
 SPTS.SUB_FOR = { ["Body Toughness"] = true, Fist = true }   -- Main Train options that have a Sub Train
 SPTS.subTrain = "Fist + Move/Jump"
-SPTS.BUILD = "nocache 9"   -- (shown in the Estimate check lines in Logs: tells which file you are running)
+SPTS.BUILD = "nocache 24"   -- (shown in the Estimate check lines in Logs: tells which file you are running)
 -- which Sub Train options each Main Train has
 SPTS.SUB_BY_MAIN = {
 	["Body Toughness"] = { "Fist + Move/Jump", "Fist Strength", "Movement/Jump", "Psychic", "Chain", "None" },
@@ -312,7 +312,7 @@ SPTS.SPOTS = {
 --   around = a centre CFrame: a random point within AROUND_RADIUS studs of it (flat, same height)
 --   neither = always the exact CFrame (cf)
 -- (the facing direction is the old one of that area; the spot's cf stays the base for the leash, the Wiki and the teleport list)
-SPTS.AROUND_RADIUS = 15
+SPTS.AROUND_RADIUS = 8   -- (was 15: some random places were a bit outside the training area)
 do
 	local function find(mode, name)
 		for _, sp in ipairs(SPTS.SPOTS[mode] or {}) do if sp.name == name then return sp end end
@@ -956,7 +956,7 @@ new("UIGradient", {
 end
 icon(window, "logo", "", 56, 52, 60) -- only shows if an image id is set
 
-local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.3</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
+local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.4</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
 titleLabel.Size = UDim2.fromOffset(1150, 41)   -- wider so the version tag fits
 SPTS.subtitle = label(window, SPECIAL_IDS[player.UserId] and "Special" or "Ultimate", 108, 72, 19, C.sub, Enum.Font.Gotham)   -- (Special users see "Special"; Hunt key users see the time left)
 
@@ -2079,7 +2079,8 @@ loadstring(game:HttpGet(%q .. "?t=" .. os.time()))()   -- (the number makes the 
 			-- the real Hop if = what you picked, but at least Server Count + 2: joining a server with Server Count players
 			-- makes it Server Count + 1 WITH you - a lower Hop if would hop straight out again, forever
 			hopIf = math.max(hopIfWant, serverCount + 2)
-			if hopIf > hopIfWant and not Config.applying and hopIfEntry._refresh then hopIfEntry._refresh(tostring(hopIf)) end
+			-- show the real value (also after a config load; _refresh only changes the text, it calls nothing)
+			if hopIf > hopIfWant then task.defer(function() if hopIfEntry._refresh then hopIfEntry._refresh(tostring(hopIf)) end end) end
 		end,
 	}
 	hopIfEntry = {
@@ -2090,6 +2091,7 @@ loadstring(game:HttpGet(%q .. "?t=" .. os.time()))()   -- (the number makes the 
 		callback = function(opt)
 			hopIfWant = tonumber(opt) or hopIfWant
 			hopIf = math.max(hopIfWant, serverCount + 2)
+			if hopIf > hopIfWant then task.defer(function() if hopIfEntry._refresh then hopIfEntry._refresh(tostring(hopIf)) end end) end
 		end,
 	}
 	local autoOn, autoRun = false, 0
@@ -2561,7 +2563,10 @@ local TAB_SCRIPTS = {
 		end
 
 		-- Hop If Player Near Spot only works while the training is Body Toughness (this includes Body Chains and Death Grind)
-		SPTS.nearHopOk = function() return SPTS.mainTrain == "Body Toughness" end
+		SPTS.nearHopOk = function()   -- only while the hub is really working (Auto Train / Auto Kill / Hunt / at a spot), not just because the Main Train dropdown says so
+			if not grinding() then return false end
+			return SPTS.mainTrain == "Body Toughness" or (SPTS.UM_OK == true and SPTS.dontDie == true)   -- (Hidden / Under the Map ON counts too)
+		end
 
 		-- called before the hub sends you to a spot: a player near it = hop instead of going
 		SPTS.antiNear = function(cf)   -- true when a player is within the Avoid Radius of this place (used to skip it when picking a random spot)
@@ -2919,7 +2924,7 @@ local TAB_SCRIPTS = {
 			},
 			{
 				type = "toggle", name = "Hop If Player Near Spot", icon = "🏃", default = false,
-				desc = "If a player is near the training spot you are going to (or at), the hub hops servers instead. Only while training Body Toughness (Body Chains / Death Grind too).",
+				desc = "If a player is near the training spot you are going to (or at), the hub hops servers instead. Only while training Body Toughness (Body Chains / Death Grind too) or while Hidden (Under the Map) is ON.",
 				callback = function(v) avoidOn = v == true end,
 			},
 			auraEntry,
@@ -3156,12 +3161,7 @@ do
 	if iG and iS then pgs[iG], pgs[iS] = pgs[iS], pgs[iG] end
 end
 
--- the SERVERS page (Settings) is for Special users only
-if not SPTS.SPECIAL then
-	for i, pg in ipairs(TAB_SCRIPTS.Settings.pages) do
-		if pg.name == "Servers" then table.remove(TAB_SCRIPTS.Settings.pages, i) break end
-	end
-end
+-- the SERVERS page (Settings) is for everyone now (Normal and Special)
 
 ------------------------------------------------------------------ WEBHOOK (Webhook tab > Discord)
 -- (Sinstick: the author's "Website" / phone dashboard page is left out - nothing is sent to spts.worst.homes)
@@ -3525,7 +3525,7 @@ end
 --   manual = false (the hub's own loops)       : skipped while a tween is running (it checks again later)
 do
 	local RunService = game:GetService("RunService")
-	local TELEPORT_OPT, TWEEN_OPT = "Teleport [RISKY!!]", "Tween"
+	local TELEPORT_OPT, TWEEN_OPT, PLAYER_OPT = "Teleport [RISKY!!]", "Tween", "Player Mode"
 	SPTS.move = { method = "Teleport", basis = "How much time", time = 3, speed = 150 }
 	local cur = nil   -- the tween running now: { tw, conn }
 	local function stop()
@@ -3540,6 +3540,11 @@ do
 	function SPTS.moveTo(who, hrp, cf, manual)
 		if not (hrp and hrp.Parent) then return false end
 		local to = (typeof(cf) == "CFrame") and cf or CFrame.new(cf)
+		if SPTS.move.method == "Player" and SPTS.pm and SPTS.pm.go then
+			local okP, resP = pcall(SPTS.pm.go, who, hrp, to, manual)
+			if okP then return resP end
+			SPTS.log("info", "Player Mode failed (" .. tostring(resP) .. ") - teleporting instead.")
+		end
 		if SPTS.move.method ~= "Tween" then
 			SPTS.logTp(who, hrp, to)
 			hrp.AssemblyLinearVelocity = Vector3.zero
@@ -3582,9 +3587,9 @@ do
 
 	-- the rows in Settings > General (the Tween rows slide down when Tween is picked)
 	local methodEntry = {
-		type = "dropdown", name = "Move Method", icon = "🧭", options = { TELEPORT_OPT, TWEEN_OPT }, default = TELEPORT_OPT, width = 240,
-		desc = "Teleport: instant, risky. Tween: no teleport, you slide to the place (set how below).",
-		callback = function(opt) SPTS.move.method = (opt == TWEEN_OPT) and "Tween" or "Teleport" end,
+		type = "dropdown", name = "Move Method", icon = "🧭", options = { TELEPORT_OPT, TWEEN_OPT, PLAYER_OPT }, default = TELEPORT_OPT, width = 240,
+		desc = "Teleport: instant, risky. Tween: no teleport, you slide to the place (set how below). Player Mode: you FLY there like a player (fixed points, no long teleports; can't fly = jump, then teleport).",
+		callback = function(opt) SPTS.move.method = (opt == TWEEN_OPT) and "Tween" or (opt == PLAYER_OPT) and "Player" or "Teleport" end,
 	}
 	local basisEntry = {
 		type = "dropdown", name = "Tween Mode", icon = "⚙", options = { "How fast", "How much time" }, default = "How much time", width = 240,
@@ -3668,6 +3673,526 @@ do
 			task.wait(0.3)
 		end
 	end)
+end
+
+-- PLAYER MODE (Settings > General > Move Method > "Player Mode"): the hub moves you like a player instead of teleporting.
+-- It FLIES you to the place along fixed points (A first, the gates, the way in), turning slowly like the < / > arrow keys, never
+-- sliding through a straight teleport. Where you are is worked out from your position (no Reset needed):
+--   the area you are in has an EXIT (points to fly out through), then the way to the new place goes on from there.
+--   Just died / spawn / somewhere else = via A.  Same area = straight there.  Already at the spot = nothing to do.
+-- It flies by setting the game's own flight parts (FlyBodyVel / FlyBodyGyro in HumanoidRootPart): Humanoid:Move and setting your
+-- speed do nothing while flying. Flying needs Main Quest #10 + 10K Jump Force + 10K Psychic Power: if you can't fly, it jumps and teleports.
+-- STUCK: still within 10 studs of the same place for 3 s while flying -> teleport to the point.
+-- LANDING: after the trip it lands (the Sub Train / training happens on the ground), but NOT while Hunt runs, not under the map (Hidden),
+-- and not while the chain / Meditate training stays in the air. The next trip takes off again.
+-- These Player Mode points are NOT the Teleport spots of the hub (SPTS.SPOTS / Teleport page): those are never touched.
+do
+	local RunService = game:GetService("RunService")
+	local PD = (function()
+		local function getChar()
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if hrp and hum and hum.Health > 0 then return hrp, hum end
+		end
+		
+		-- the points
+		local A = CFrame.new(-66.58258056640625, 729.4841918945312, 937.2007446289062, 0.9881224036216736, 0.05831769108772278, -0.14217305183410645, -2.585150760125998e-09, 0.925190806388855, 0.37950223684310913, 0.15366889536380768, -0.3749946653842926, 0.9142017364501953)
+		local B = CFrame.new(412.64727783203125, 269.6921081542969, -433.6401062011719, -0.08124971389770508, -0.3034377992153168, 0.9493808150291443, 8.566470866000486e-10, 0.9525301456451416, 0.3044443726539612, -0.9966937899589539, 0.02473601885139942, -0.07739280164241791)
+		local C = CFrame.new(412.8260192871094, 249.34376525878906, -433.6546936035156, -0.08124973624944687, 3.500960943370046e-08, 0.9966937899589539, 3.4902115919610566e-13, 1, -3.512571566943734e-08, -0.9966937899589539, -2.8536071283724596e-09, -0.08124973624944687)   -- where you stand after landing at B
+		local D = CFrame.new(369.2559814453125, 249.54376220703125, -434.74407958984375, 0.9998926520347595, -4.850961587976599e-08, -0.0146511010825634, 4.86644786690249e-08, 1, 1.0213534906711175e-08, 0.0146511010825634, -1.09254267854908e-08, 0.9998926520347595)
+		local E = CFrame.new(368.82354736328125, 249.82762145996094, -444.5569152832031, 0.9977393746376038, 6.16127664443411e-08, -0.06720254570245743, -6.75436098163118e-08, 1, -8.598114931146483e-08, 0.06720254570245743, 9.032588366153504e-08, 0.9977393746376038)
+		-- the 10K BT area (the hub's own training spot for it)
+		local K10 = CFrame.new(358.66314697265625, 263.7174987792969, -492.30523681640625, 0.9736571907997131, -1.785441838819679e-08, 0.22801673412322998, 7.923990352765031e-10, 1, 7.49194697391431e-08, -0.22801673412322998, -7.276519653487412e-08, 0.9736571907997131)
+		local HIGHER = 15   -- "a little higher": studs above D
+		local DUP = CFrame.new(D.Position + Vector3.new(0, HIGHER, 0))
+		-- the 100K BT area (the Igloo): P1 .. P4 in order, P3 is the high one, P4 is the 100K spot
+		local P1 = CFrame.new(1536.8358154296875, 261.4442138671875, 2216.40380859375, -0.3316330313682556, 0.07381422072649002, -0.9405163526535034, 1.7568670962475608e-09, 0.9969344139099121, 0.07824206352233887, 0.9434084892272949, 0.025947650894522667, -0.33061638474464417)
+		local P2 = CFrame.new(1601.325927734375, 255.22605895996094, 2239.372314453125, -0.22270439565181732, -0.09793426096439362, -0.9699544310569763, 8.411263907603939e-10, 0.9949414134025574, -0.10045713931322098, 0.9748860001564026, -0.022372247651219368, -0.22157782316207886)
+		local P3 = CFrame.new(1613.2747802734375, 274.3204345703125, 2241.79248046875, -0.17137762904167175, 0.2612398564815521, -0.9499386548995972, 1.4001133585850312e-10, 0.9642036557197571, 0.265162855386734, 0.9852054119110107, 0.04544297978281975, -0.16524292528629303)
+		local P4 = CFrame.new(1635.7066650390625, 259.185791015625, 2247.618408203125, -0.3480474352836609, 0.029011541977524757, -0.9370279312133789, 1.2593228682078461e-09, 0.999521017074585, 0.030946405604481697, 0.9374769330024719, 0.01077081635594368, -0.3478807508945465)
+		local IN_AREA_RADIUS = 60   -- studs from the 100 BT spot (E): closer than this = "already in the 100 BT area"
+		-- the routes: fly = fly there (land = land when there), walk = walk there (jump = jump on the way: the pool)
+		--   steps     = from anywhere (after a Reset)
+		--   fromArea  = when you are already in the 100 BT area (no Reset, no A / B)
+		local ROUTES = {
+			-- 100 BT: no walking and no landing any more. A, B, over the spot before the jump (D), a little higher (HIGHER studs above D),
+			-- then down into the 100 BT spot (E). The flight stays on at the end.
+			["100 BT"] = {
+				areaCF = E,
+				steps = {
+					{ kind = "fly", cf = A, name = "A (high up)" },
+					{ kind = "fly", cf = B, name = "B (100 BT gate)" },
+					{ kind = "fly", cf = D, name = "D (before the pool)" },
+					{ kind = "fly", cf = DUP, name = "a little higher (above D)" },
+					{ kind = "fly", cf = E, name = "100 BT spot (E)" },
+				},
+				fromArea = {
+					{ kind = "fly", cf = DUP, name = "a little higher (above D)" },
+					{ kind = "fly", cf = E, name = "100 BT spot (E)" },
+				},
+				noFlyTeleport = true,   -- already in the area and can't fly: jump, then teleport
+			},
+			-- 10K: the same way, but it never lands: it flies over the 100 BT spot (D, the place before the jump) and on to the 10K area
+			["10K BT"] = {
+				areaCF = E,   -- (you start from the 100 BT area)
+				steps = {
+					{ kind = "fly", cf = A, name = "A (high up)" },
+					{ kind = "fly", cf = B, name = "B (100 BT gate)" },
+					{ kind = "fly", cf = D, name = "D (before the pool)" },
+					{ kind = "fly", cf = K10, name = "10K BT area" },
+				},
+				fromArea = {
+					{ kind = "fly", cf = K10, name = "10K BT area" },
+				},
+				noFlyTeleport = true,   -- already in the area and can't fly: jump, then teleport
+			},
+		}
+		-- 100K (Igloo): A first, then the four points in order, no landing. Already in the Igloo (within 60 studs of P4): flies to P4 only.
+		ROUTES["100K BT (Igloo)"] = {
+			areaCF = P4,
+			steps = {
+				{ kind = "fly", cf = A,  name = "A (high up)" },
+				{ kind = "fly", cf = P1, name = "Igloo 1" },
+				{ kind = "fly", cf = P2, name = "Igloo 2" },
+				{ kind = "fly", cf = P3, name = "Igloo 3 (higher)" },
+				{ kind = "fly", cf = P4, name = "100K BT spot (Igloo 4)" },
+			},
+			fromArea = { { kind = "fly", cf = P4, name = "100K BT spot (Igloo 4)" } },
+			noFlyTeleport = true,
+		}
+		
+		-- 1M (out in the open): A, then the spot
+		local M1 = CFrame.new(-2310.97705078125, 1026.8115234375, 1080.840087890625, -0.01609872654080391, 0.2405116856098175, -0.9705127477645874, 1.2328267573469276e-10, 0.9706385135650635, 0.24054285883903503, 0.9998704195022583, 0.003872433677315712, -0.01562604494392872)
+		ROUTES["1M BT"] = {
+			steps = { { kind = "fly", cf = A, name = "A (high up)" }, { kind = "fly", cf = M1, name = "1M BT spot" } },
+			fromArea = { { kind = "fly", cf = M1, name = "1M BT spot" } },
+		}
+		-- 10M: A, the point above the volcano, then the point at the volcano
+		local V10 = CFrame.new(-2078.294921875, 857.7333374023438, -1914.0107421875, -0.5796006917953491, 0.3071271479129791, -0.7548085451126099, 1.5941896691629154e-08, 0.926258385181427, 0.37688907980918884, 0.8149006366729736, 0.21844513714313507, -0.5368599891662598)
+		local W10 = CFrame.new(-2041.78662109375, 712.5962524414062, -1883.8658447265625, -0.4819190204143524, -0.020299091935157776, -0.8759806156158447, -1.1782383957381626e-09, 0.9997316002845764, -0.023166771978139877, 0.8762157559394836, -0.011164506897330284, -0.4817896783351898)
+		ROUTES["10M BT"] = {
+			steps = { { kind = "fly", cf = A, name = "A (high up)" }, { kind = "fly", cf = V10, name = "10M BT point 1 (above the volcano)" }, { kind = "fly", cf = W10, name = "10M BT point 2 (volcano)" } },
+			fromArea = { { kind = "fly", cf = W10, name = "10M BT point 2 (volcano)" } },
+		}
+		-- 1B / 100B / 10T are in the same place, each one goes on from the one before:
+		--   1B   = A, Y1 (the entrance, high up), Q1, Q2        100B = 1B + R1, R2        10T = 100B + S1, S2
+		local Q1 = CFrame.new(-245.4058380126953, 291.4093933105469, 934.4683227539062, -0.9991062879562378, -0.0032871540170162916, 0.042139939963817596, 2.614327643257752e-10, 0.9969713687896729, 0.07776942104101181, -0.04226795583963394, 0.0776999220252037, -0.9960803985595703)
+		local Q2 = CFrame.new(-247.61328125, 288.04107666015625, 980.0582275390625, 0.28966817259788513, -0.24466386437416077, 0.9253280162811279, 1.4233743073077676e-09, 0.9667764902114868, 0.2556231617927551, -0.9571271538734436, -0.07404588907957077, 0.2800443768501282)
+		local R1 = CFrame.new(-263.5006103515625, 286.7410888671875, 979.5551147460938, -0.3019956648349762, -0.2766302824020386, 0.9122906923294067, 4.122952201868202e-09, 0.9569724202156067, 0.29017895460128784, -0.9533092975616455, 0.08763278275728226, -0.2890014946460724)
+		local R2 = CFrame.new(-273.100830078125, 280.83721923828125, 993.2472534179688, -0.20923490822315216, 0.0319366380572319, 0.977343738079071, -4.596420744018559e-10, 0.9994665384292603, -0.03265954554080963, -0.9778653979301453, -0.006833517458289862, -0.20912329852581024)
+		local S1 = CFrame.new(-281.1734924316406, 291.95068359375, 999.4805297851562, -0.18356569111347198, -0.26020491123199463, 0.9479435682296753, -6.110526307168129e-09, 0.9643300175666809, 0.2647028863430023, -0.9830074310302734, 0.048590365797281265, -0.1770179122686386)
+		local S2 = CFrame.new(-268.4427795410156, 279.486083984375, 1007.0280151367188, 0.19784139096736908, 0.09874062240123749, 0.9752482175827026, 1.0108968523381279e-10, 0.994913637638092, -0.10073167830705643, -0.9802340269088745, 0.01992889679968357, 0.19683510065078735)
+		local Y1 = CFrame.new(-247.0240020751953, 443.75732421875, 926.5540771484375, -0.9992389678955078, -0.027975738048553467, 0.027182569727301598, 2.2548263256538803e-09, 0.6968666315078735, 0.717200756072998, -0.03900684416294098, 0.716654896736145, -0.6963362693786621)
+		local function pt(cf, name) return { kind = "fly", cf = cf, name = name } end
+		-- NOT a fixed point: where you are right now, at A's height (straight up). Used to get out of the 1B / 100B / 10T place.
+		local stUp = { kind = "fly", cf = A, name = "straight up (same place, A's height)", dyn = function()
+			local h = getChar()
+			if h then return CFrame.new(h.Position.X, A.Position.Y, h.Position.Z) end
+		end }
+		local stA, stQ1, stQ2 = pt(A, "A (high up)"), pt(Q1, "1B point 1"), pt(Q2, "1B spot")
+		local stY1 = pt(Y1, "1B entrance (high up)")
+		local stR1, stR2 = pt(R1, "100B point 1"), pt(R2, "100B spot")
+		local stS1, stS2 = pt(S1, "10T point 1"), pt(S2, "10T spot")
+		-- already in that place (within 80 studs of the 1B spot): no Reset, only the last points of the route
+		ROUTES["1B BT"]   = { areaCF = Q2, areaRadius = 80, noFlyTeleport = true, steps = { stA, stY1, stQ1, stQ2 }, fromArea = { stQ2 } }
+		ROUTES["100B BT"] = { areaCF = Q2, areaRadius = 80, noFlyTeleport = true, steps = { stA, stY1, stQ1, stQ2, stR1, stR2 }, fromArea = { stR1, stR2 } }
+		ROUTES["10T BT"]  = { areaCF = Q2, areaRadius = 80, noFlyTeleport = true, steps = { stA, stY1, stQ1, stQ2, stR1, stR2, stS1, stS2 }, fromArea = { stS1, stS2 } }
+		-- FIST areas (up in the sky). No A needed: they are flown to straight from wherever you are.
+		local F1a = CFrame.new(441.1802978515625, 454.0648498535156, 1000.1088256835938, 0.6109075546264648, -0.4295131266117096, 0.6650642156600952, 2.1608537181805332e-08, 0.8400437235832214, 0.5425187349319458, -0.7917019724845886, -0.33142876625061035, 0.5131890773773193)
+		local F1b = CFrame.new(433.20166015625, 249.28517150878906, 990.84423828125, 0.049246590584516525, -8.860681965927597e-09, 0.9987866282463074, -1.4276447579675278e-08, 1, 9.575366277658759e-09, -0.9987866282463074, -1.4730679787078316e-08, 0.049246590584516525)
+		local F2a = CFrame.new(-1371.928466796875, 2080.10400390625, 881.3495483398438, -0.17098066210746765, -0.16932789981365204, 0.9706150889396667, -1.4216811061729118e-09, 0.9851216077804565, 0.17185862362384796, -0.9852743744850159, 0.02938450127840042, -0.16843675076961517)
+		local F2b = CFrame.new(-2271.837646484375, 1943.468505859375, 1048.54736328125, -0.1709808111190796, 1.184550484367719e-07, 0.9852743744850159, 3.975133481930182e-13, 1, -1.202253798737729e-07, -0.9852743744850159, -2.0555839697067313e-08, -0.1709808111190796)
+		local F3 = CFrame.new(1173.183837890625, 4783.90576171875, -2284.217041015625, 0.3690177798271179, -0.052755001932382584, 0.9279239177703857, 4.296067501741163e-09, 0.9983878135681152, 0.05676106736063957, -0.9294223189353943, -0.02094583958387375, 0.36842286586761475)
+		local F4 = CFrame.new(1389.88818359375, 9269.8466796875, 1646.501953125, -0.9502166509628296, -0.06485752016305923, 0.30476516485214233, -4.381841556266863e-09, 0.9780969023704529, 0.2081502079963684, -0.31158995628356934, 0.1977877914905548, -0.9294039607048035)
+		local F5 = CFrame.new(-349.7770080566406, 15724.0595703125, 14.609753608703613, 0.5023421049118042, -0.13059328496456146, 0.8547501564025879, -7.3278263457154935e-09, 0.9885287880897522, 0.1510327011346817, -0.8646689653396606, -0.0758700892329216, 0.4965796172618866)
+		ROUTES["100 FS"]  = { group = "fist1", steps = { pt(F1a, "100 FS point 1 (high up)"), pt(F1b, "100 FS spot") }, fromArea = { pt(F1b, "100 FS spot") } }
+		ROUTES["100K FS"] = { group = "fist2", steps = { pt(F2a, "100K FS point 1"), pt(F2b, "100K FS spot") }, fromArea = { pt(F2b, "100K FS spot") } }
+		ROUTES["1B FS"]   = { group = "fist3", steps = { pt(F3, "1B FS spot") }, fromArea = { pt(F3, "1B FS spot") } }
+		ROUTES["100B FS"] = { group = "fist4", steps = { pt(F4, "100B FS spot") }, fromArea = { pt(F4, "100B FS spot") } }
+		ROUTES["10T FS"]  = { group = "fist5", steps = { pt(F5, "10T FS spot") }, fromArea = { pt(F5, "10T FS spot") } }
+		-- PSYCHIC areas (up in the sky). Every Psychic route goes through G1 first; 1Sx .. 150Oc go through G2 as well.
+		-- (These are the Player Mode points. They are NOT the Teleport points of the hub and must never replace them.)
+		local G1 = CFrame.new(-2494.690673828125, 5516.04296875, -475.0577392578125, 0.2936384975910187, -0.3094337284564972, 0.9044485688209534, 9.168655168423356e-09, 0.9461584687232971, 0.32370370626449585, -0.9559165239334106, -0.09505186229944229, 0.27782854437828064)
+		local G2 = CFrame.new(-2592.282958984375, 5591.3681640625, -495.24053955078125, 0.21773257851600647, -0.312842458486557, 0.9245118498802185, -4.625236638133856e-09, 0.947237491607666, 0.32053253054618835, -0.9760084748268127, -0.06979037821292877, 0.20624446868896484)
+		local PS = {
+			["1M"]    = CFrame.new(-2534.70703125, 5486.28076171875, -539.576171875, 0.26009878516197205, -0.08522600680589676, 0.9618134498596191, 1.1519061260401031e-09, 0.9960971474647522, 0.0882638692855835, -0.965582013130188, -0.022957324981689453, 0.25908365845680237),
+			["1B"]    = CFrame.new(-2561.160888671875, 5501.2138671875, -439.70050048828125, 0.4859677255153656, -0.008241443894803524, 0.8739379048347473, -2.359222817105433e-10, 0.9999555349349976, 0.00942982081323862, -0.8739767670631409, -0.0045825885608792305, 0.4859461188316345),
+			["1T"]    = CFrame.new(-2575.8994140625, 5520.0126953125, -497.5552978515625, -0.35144782066345215, 0.11206050962209702, -0.9294766783714294, -4.966403399642161e-10, 0.9928105473518372, 0.1196962296962738, 0.9362074732780457, 0.04206698015332222, -0.34892112016677856),
+			["1Qa"]   = CFrame.new(-2545.148193359375, 5412.826171875, -492.65814208984375, -0.3677334785461426, 0.19836995005607605, -0.9085270762443542, 5.7478555248735574e-09, 0.9769830703735352, 0.21331679821014404, 0.9299312233924866, 0.07844372093677521, -0.359269380569458),
+			["100Qa"] = CFrame.new(-2562.197998046875, 5517.86767578125, -538.7166748046875, 0.33505526185035706, -0.08316205441951752, 0.9385212063789368, -1.4254795122070618e-09, 0.9960971474647522, 0.08826383203268051, -0.9421984553337097, -0.029573265463113785, 0.33374759554862976),
+			["10Qi"]  = CFrame.new(-2589.568359375, 5517.20556640625, -452.5893249511719, 0.25166216492652893, -0.04476019740104675, 0.9667795300483704, -1.045821096390398e-09, 0.9989299774169922, 0.04624870419502258, -0.9678151607513428, -0.011639050208032131, 0.2513928711414337),
+			["1Sx"]   = CFrame.new(-2601.894775390625, 5554.14404296875, -553.6808471679688, 0.21773260831832886, -0.07590394467115402, 0.973052442073822, -8.812110485756364e-10, 0.9969713687896729, 0.07776976376771927, -0.9760084748268127, -0.0169330146163702, 0.21707317233085632),
+			["250Sx"] = CFrame.new(-2635.088134765625, 5570.9736328125, -430.3068542480469, 0.12318385392427444, -0.44049012660980225, 0.8892660737037659, -5.471348263341724e-09, 0.8960908651351929, 0.4438707232475281, -0.9923838376998901, -0.05467770993709564, 0.11038392037153244),
+			["60Sp"]  = CFrame.new(-2634.080322265625, 5551.03564453125, -505.6524658203125, -0.09716413170099258, 0.07217694073915482, -0.9926477670669556, 1.558496109943519e-09, 0.9973669648170471, 0.07252007722854614, 0.9952683448791504, 0.007046348415315151, -0.09690829366445541),
+			["150Oc"] = CFrame.new(-2742.633544921875, 5635.08544921875, -538.0248413085938, -0.234732985496521, 0.2672315835952759, -0.9346056580543518, -3.563440653664429e-09, 0.9614691734313965, 0.27491268515586853, 0.9720599055290222, 0.06453107297420502, -0.22568853199481964),
+		}
+		local PSY_NAMES = { "1M", "1B", "1T", "1Qa", "100Qa", "10Qi", "1Sx", "250Sx", "60Sp", "150Oc" }
+		local stG1, stG2 = pt(G1, "Psychic gate 1"), pt(G2, "Psychic gate 2 (1Sx and up)")
+		for _, n in ipairs(PSY_NAMES) do
+			local st = pt(PS[n], n .. " Psychic spot")
+			local steps
+			if n == "1Sx" or n == "250Sx" or n == "60Sp" or n == "150Oc" then steps = { stG1, stG2, st }
+			else steps = { stG1, st } end
+			local from = {}   -- (already in the Psychic sky: no need for gate 1 again)
+			for i = 2, #steps do from[#from + 1] = steps[i] end
+			ROUTES[n .. " Psy"] = { group = "psy", steps = steps, fromArea = from }
+		end
+		-- MOVEMENT SPEED / JUMP POWER: the same three points first, then their own point, then LAND (always, these are trained on the ground)
+		local MS1 = CFrame.new(-482.3914489746094, 461.54827880859375, 1377.466552734375, -0.9916168451309204, 0.08373937010765076, -0.09840603917837143, -5.1842961035220014e-09, 0.7615792751312256, 0.6480717658996582, 0.1292131245136261, 0.6426388621330261, -0.7551948428153992)
+		local MS2 = CFrame.new(-484.49652099609375, 253.65676879882812, 1403.634765625, -0.9986979961395264, 0.002359315985813737, -0.050958842039108276, -2.7660740364865433e-10, 0.9989299178123474, 0.04624892398715019, 0.05101342871785164, 0.046188704669475555, -0.9976292848587036)
+		local MS3 = CFrame.new(-511.8984375, 268.3683776855469, 1464.4403076171875, 0.024852965027093887, -0.043163225054740906, -0.998758852481842, 2.4813234800191708e-11, 0.999067485332489, -0.0431765578687191, 0.9996911287307739, 0.001073065446689725, 0.024829788133502007)
+		local JP1 = CFrame.new(-458.3583679199219, 259.52813720703125, 1486.3251953125, 0.9996217489242554, 0.016761813312768936, -0.02180243469774723, 8.258953937412272e-11, 0.7927871942520142, 0.6094985008239746, 0.02750099077820778, -0.6092680096626282, 0.7924873232841492)
+		local MV1 = CFrame.new(-446.0002746582031, 260.2065734863281, 1451.65478515625, 0.9888192415237427, 0.030268002301454544, -0.1460147500038147, 3.0709996767797065e-09, 0.9791830778121948, 0.2029789537191391, 0.14911893010139465, -0.2007095068693161, 0.9682351350784302)
+		local stMS1, stMS2, stMS3 = pt(MS1, "Speed/Jump point 1 (high)"), pt(MS2, "Speed/Jump point 2"), pt(MS3, "Speed/Jump point 3")
+		ROUTES["Movement Speed"] = { group = "mjp", land = true, steps = { stMS1, stMS2, stMS3, pt(MV1, "Movement Speed spot") }, fromArea = { pt(MV1, "Movement Speed spot") } }
+		ROUTES["Jump Power"]     = { group = "mjp", land = true, steps = { stMS1, stMS2, stMS3, pt(JP1, "Jump Power spot") },     fromArea = { pt(JP1, "Jump Power spot") } }
+		
+		-- HIDDEN (Under the Map): every NPC except the Primal goes through H1, then H2 (down under the map). From H2 it can go anywhere (not the Primal).
+		-- The Primal is next to the 1B Fist: it is flown to directly, without H1 / H2. NEVER lands (under the map you would fall into the void).
+		local H1 = CFrame.new(2365.332275390625, 673.521240234375, -2395.18359375, -0.06843572109937668, -0.08805742859840393, 0.9937617778778076, -8.7521920266731e-11, 0.9960970878601074, 0.0882643610239029, -0.9976555109024048, 0.006040435284376144, -0.06816862523555756)
+		local H2 = CFrame.new(2410.095458984375, 86.65782165527344, -2395.570068359375, -0.007402654737234116, -0.08301583677530289, 0.9965207576751709, -4.0025267822318966e-11, 0.996548056602478, 0.08301810920238495, -0.9999725818634033, 0.000614554388448596, -0.007377101108431816)
+		ROUTES["Hidden (under the map)"] = { group = "hidden", noLand = true, steps = { pt(H1, "Hidden gate (high)"), pt(H2, "Hidden: under the map") }, fromArea = { pt(H2, "Hidden: under the map") } }
+		
+		-- UNDER THE MAP, per NPC: the hub's own under-the-map spot of each Hunt target (copied from the hub). Everyone goes H1 -> H2 -> the NPC spot,
+		-- except the Primal (next to the 1B Fist): straight there. Already under the map = straight to the NPC spot. Never lands.
+		local UM_SPOTS = {
+			{ "Bully", CFrame.new(505.4705505371094, 122.7073974609375, 686.3409423828125, -0.2276787906885147, -0.026425877586007118, 0.9733776450157166, -9.273602719073182e-12, 0.9996317028999329, 0.027138637378811836, -0.9737362861633301, 0.006178892217576504, -0.22759494185447693) },
+			{ "Gangster", CFrame.new(-355.33502197265625, 124.45430755615234, -146.63705444335938, -0.0464170016348362, -0.0029301231261342764, 0.9989178776741028, 7.1527254605352475e-12, 0.9999957084655762, 0.0029332847334444523, -0.9989221692085266, 0.00013615428179036826, -0.04641680046916008) },
+			{ "Crusher", CFrame.new(-347.14752197265625, 124.47986602783203, -701.232177734375, -0.0464170016348362, -0.00293012335896492, 0.9989178776741028, 1.0134390722449371e-11, 0.9999957084655762, 0.002933284966275096, -0.9989221692085266, 0.0001361542963422835, -0.04641680046916008) },
+			{ "Scarface", CFrame.new(-2278.62060546875, 124.42417907714844, 582.7819213867188, -0.0464169979095459, -0.0029301238246262074, 0.9989178776741028, 4.939789029212438e-12, 0.9999957084655762, 0.0029332854319363832, -0.9989221692085266, 0.00013615431089419872, -0.04641680046916008) },
+			{ "The Bolt", CFrame.new(-2293.966064453125, 124.42619323730469, 1400.9227294921875, 0.7051237225532532, -0.053537461906671524, 0.7070603370666504, 5.427477578479056e-09, 0.9971456527709961, 0.07550224661827087, -0.7090842723846436, -0.05323841795325279, 0.7031110525131226) },
+			{ "Primal", CFrame.new(712.8800048828125, 2577.576416015625, -2976.542724609375, 0.3393864333629608, -0.21087510883808136, 0.9167052507400513, -3.211333421404561e-09, 0.9745475649833679, 0.2241809070110321, -0.9406470656394958, -0.0760839581489563, 0.33074820041656494) },
+			{ "Rogue", CFrame.new(1179.79150390625, 124.4358901977539, -2254.838134765625, -0.15057815611362457, 0.2108849436044693, 0.9658435583114624, -2.0963741853563533e-09, 0.9769830107688904, -0.2133171707391739, -0.988598108291626, -0.03212090954184532, -0.14711230993270874) },
+			{ "Slayer", CFrame.new(660.0868530273438, 124.44527435302734, -2420.366943359375, 0.7678411602973938, -0.15935689210891724, -0.6205040812492371, -8.866465783796684e-09, 0.9685686826705933, -0.24874630570411682, 0.6406402587890625, 0.1909976601600647, 0.7437068819999695) },
+			{ "Rogue + Slayer", CFrame.new(963.1048583984375, 124.53071594238281, -2576.120849609375, -0.002801403170451522, -0.008676943369209766, 0.9999584555625916, 8.334574892222835e-13, 0.999962329864502, 0.008676977828145027, -0.9999960660934448, 0.00002430771382933017, -0.0028012976981699467) },
+			{ "Champion", CFrame.new(-2235.550537109375, 124.46719360351562, -1966.005859375, -0.22767974436283112, 0.0763506218791008, 0.9707381129264832, -1.1717550540968347e-10, 0.996921181678772, -0.07840997725725174, -0.973736047744751, -0.017852364107966423, -0.22697876393795013) },
+			{ "Overlord", CFrame.new(-2016.574951171875, 124.6078872680664, -1971.697265625, -0.22767972946166992, 0.07635065913200378, 0.9707381129264832, 5.020396320887244e-10, 0.996921181678772, -0.07841001451015472, -0.973736047744751, -0.01785236969590187, -0.22697874903678894) },
+		}
+		local UM_ROUTE_NAMES = {}
+		for _, e in ipairs(UM_SPOTS) do
+			local name, cf = e[1], e[2]
+			local st = pt(cf, name .. " (under the map)")
+			local rn = "Under: " .. name
+			if name == "Primal" then
+				ROUTES[rn] = { group = "primal", noLand = true, steps = { st }, fromArea = { st } }
+			else
+				ROUTES[rn] = { group = "hidden", noLand = true, steps = { pt(H1, "Hidden gate (high)"), pt(H2, "Hidden: under the map"), st }, fromArea = { st } }
+			end
+			UM_ROUTE_NAMES[#UM_ROUTE_NAMES + 1] = rn
+		end
+		
+		local ROUTE_NAMES = { "100 BT", "10K BT", "100K BT (Igloo)", "1M BT", "10M BT", "1B BT", "100B BT", "10T BT", "100 FS", "100K FS", "1B FS", "100B FS", "10T FS",
+			"1M Psy", "1B Psy", "1T Psy", "1Qa Psy", "100Qa Psy", "10Qi Psy", "1Sx Psy", "250Sx Psy", "60Sp Psy", "150Oc Psy", "Movement Speed", "Jump Power", "Hidden (under the map)" }
+		for _, n in ipairs(UM_ROUTE_NAMES) do ROUTE_NAMES[#ROUTE_NAMES + 1] = n end
+		for name, g in pairs({ ["100 BT"] = "city100", ["10K BT"] = "city100", ["100K BT (Igloo)"] = "igloo", ["1M BT"] = "m1", ["10M BT"] = "volcano",
+			["1B BT"] = "cluster", ["100B BT"] = "cluster", ["10T BT"] = "cluster" }) do ROUTES[name].group = g end
+		
+		---------------------------------------------------------------- WHERE YOU ARE and HOW YOU LEAVE (so no Reset is needed any more)
+		-- areas: the group, a centre and a radius. The nearest one you are inside is "where you are". None = spawn / somewhere else / just died.
+		local AREAS = {
+			{ group = "city100", cf = E,   r = 60 },    -- the 100 BT spot
+			{ group = "city100", cf = K10, r = 60 },    -- the 10K BT spot
+			{ group = "igloo",   cf = P4,  r = 80 },
+			{ group = "m1",      cf = M1,  r = 100 },
+			{ group = "volcano", cf = W10, r = 70 },
+			{ group = "cluster", cf = Q2,  r = 40, sub = "Q2" },   -- 1B spot
+			{ group = "cluster", cf = R2,  r = 40, sub = "R2" },   -- 100B spot
+			{ group = "cluster", cf = S2,  r = 40, sub = "S2" },   -- 10T spot
+			{ group = "fist1", cf = F1b, r = 60 },
+			{ group = "fist2", cf = F2b, r = 120 },
+			{ group = "fist3", cf = F3,  r = 120 },
+			{ group = "fist4", cf = F4,  r = 120 },
+			{ group = "fist5", cf = F5,  r = 120 },
+			{ group = "psy", cf = G1, r = 200 },   -- anywhere around the Psychic sky
+			{ group = "psy", cf = G2, r = 200 },
+			{ group = "mjp", cf = MV1, r = 60 },
+			{ group = "mjp", cf = JP1, r = 60 },
+			{ group = "hidden", cf = H2, r = 250 },
+		}
+		for _, e in ipairs(UM_SPOTS) do   -- (standing at an NPC's under-the-map spot counts as "under the map"; the Primal is its own sky spot)
+			AREAS[#AREAS + 1] = { group = e[1] == "Primal" and "primal" or "hidden", cf = e[2], r = 120 }
+		end
+		-- the exits (the points you fly to to get OUT of the area; the destination route goes on from the last one, without its own A):
+		local X1 = CFrame.new(367.478271484375, 260.6500549316406, -432.68341064453125, -0.008109780959784985, 0.40208375453948975, -0.9155669808387756, -2.2790939968597712e-10, 0.9155970811843872, 0.4020969867706299, 0.999967098236084, 0.0032609186600893736, -0.007425291463732719)
+		local X2 = CFrame.new(404.5091857910156, 249.34376525878906, -432.38360595703125, -0.008109711110591888, 5.8364971522451015e-08, -0.999967098236084, -5.636255893427811e-13, 1, 5.8366897093264924e-08, 0.999967098236084, 4.739022507749269e-10, -0.008109711110591888)
+		local X3 = CFrame.new(369.8551940917969, 479.16094970703125, -140.4132537841797, -0.992621123790741, -0.003314872272312641, 0.12121188640594482, 3.29275356980574e-10, 0.9996262788772583, 0.027337530627846718, -0.12125720083713531, 0.027135811746120453, -0.9922501444816589)
+		local I1 = CFrame.new(1217.1376953125, 577.0025024414062, 2149.495849609375, 0.5943270921707153, -0.12315685302019119, 0.7947375178337097, -3.162081041452325e-09, 0.9882048964500427, 0.15313760936260223, -0.8042234182357788, -0.0910138338804245, 0.5873169302940369)
+		local function areaOf(pos)
+			local bestG, bestSub, bestD = nil, nil, math.huge
+			for _, a in ipairs(AREAS) do
+				local d = (pos - a.cf.Position).Magnitude
+				if d <= a.r and d < bestD then bestG, bestSub, bestD = a.group, a.sub, d end
+			end
+			return bestG, bestSub
+		end
+		-- returns { steps = {points to fly to}, teleport = cf or nil }
+		local function exitFor(group, sub)
+			if group == "city100" then   -- 100 BT / 10K: out through X1, X2, up to X3
+				return { steps = { pt(X1, "exit 1 (before the pool)"), pt(X2, "exit 2 (outside)"), pt(X3, "exit 3 (high up)") } }
+			elseif group == "igloo" then -- back through the Igloo points to the first one, then I1
+				return { steps = { pt(P3, "Igloo 3 (back)"), pt(P2, "Igloo 2 (back)"), pt(P1, "Igloo 1 (back)"), pt(I1, "exit (high up)") } }
+			elseif group == "mjp" then   -- the Movement Speed / Jump Power place: back the way you came in (the three shared points, in reverse)
+				return { steps = { stMS3, stMS2, stMS1 } }
+			elseif group == "hidden" or group == "primal" then -- from under the map (or the Primal sky spot) it can go anywhere
+				return { steps = {} }
+			elseif group == "m1" then    -- no walls: nothing
+				return { steps = {} }
+			elseif group == "fist1" then -- the 100 FS spot is on the ground: back up to its first point
+				return { steps = { pt(F1a, "100 FS point 1 (back)") } }
+			elseif group == "fist2" or group == "fist3" or group == "fist4" or group == "fist5" or group == "psy" then   -- up in the sky: nothing to leave
+				return { steps = {} }
+			elseif group == "volcano" then -- teleport to the first point (above the volcano)
+				return { steps = {}, teleport = V10 }
+			elseif group == "cluster" then -- back the way you came in, then A
+				local back = { Q2 = { stQ1, stY1, stUp }, R2 = { stR1, stQ2, stQ1, stY1, stUp }, S2 = { stS1, stR2, stR1, stQ2, stQ1, stY1, stUp } }
+				return { steps = back[sub] or { stQ1, stY1, stUp } }
+			end
+			return { steps = {} }
+		end
+		return { ROUTES = ROUTES, AREAS = AREAS, exitFor = exitFor, areaOf = areaOf, UM_SPOTS = UM_SPOTS, pt = pt, getChar = getChar }
+	end)()
+	local ROUTES, AREAS, exitFor, areaOf, pt, getChar = PD.ROUTES, PD.AREAS, PD.exitFor, PD.areaOf, PD.pt, PD.getChar
+	local PM = SPTS.pm or {}
+	SPTS.pm = PM
+	local SPEED, TURN, STUCK, ARRIVE = 400, 120, 3, 3   -- max studs / second, degrees / second, seconds, studs
+	local cmd, faceDir, curTarget, lastFlat = nil, nil, nil, nil
+	local cur = nil   -- the trip running now: { cancel = bool }
+
+	-- which route a target CFrame belongs to: the hub's training spots (SPTS.SPOTS) and the Hunt's under-the-map spots
+	local keyList = nil
+	local function buildKeys()
+		keyList = {}
+		local BT = { ["100 BT area"] = "100 BT", ["10K BT area"] = "10K BT", ["100K BT area (Igloo)"] = "100K BT (Igloo)", ["1M BT area"] = "1M BT",
+			["10M BT area"] = "10M BT", ["1B BT area"] = "1B BT", ["100B BT area"] = "100B BT", ["10T BT area"] = "10T BT" }
+		for _, list in pairs(SPTS.SPOTS or {}) do
+			for _, sp in ipairs(list) do
+				local key = BT[sp.name]
+				if not key then
+					if sp.name == "Movement Speed spot" then key = "Movement Speed"
+					elseif sp.name == "Jump Power spot" then key = "Jump Power"
+					else
+						local f = sp.name:match("^(%S+) FS area$")
+						local p = sp.name:match("^(%S+) Psychic area$")
+						if f then key = f .. " FS" elseif p then key = p .. " Psy" end
+					end
+				end
+				if key and ROUTES[key] and sp.cf then keyList[#keyList + 1] = { pos = sp.cf.Position, key = key, r = 6 } end
+			end
+		end
+		for _, e in ipairs(PD.UM_SPOTS) do keyList[#keyList + 1] = { pos = e[2].Position, key = "Under: " .. e[1], r = 25 } end
+	end
+	local function keyFor(cf)
+		if not keyList then buildKeys() end
+		local best, bd = nil, math.huge
+		for _, k in ipairs(keyList) do
+			local d = (k.pos - cf.Position).Magnitude
+			if d <= k.r and d < bd then best, bd = k.key, d end
+		end
+		return best
+	end
+
+	---------------- flying: the game's own parts
+	local function stopFly()
+		local hrp = getChar()
+		local bv = hrp and hrp:FindFirstChild("FlyBodyVel")
+		if bv then pcall(function() bv.Velocity = Vector3.zero end) end
+	end
+	local function turnToward(dir, dt)
+		if not faceDir then faceDir = dir return end
+		local ang = math.acos(math.clamp(faceDir:Dot(dir), -1, 1))
+		local stepA = math.rad(TURN) * dt
+		if ang <= stepA or ang < 0.0005 then faceDir = dir return end
+		if ang > 3.1 then
+			dir = (dir + faceDir:Cross(Vector3.yAxis).Unit * 0.3).Unit
+			ang = math.acos(math.clamp(faceDir:Dot(dir), -1, 1))
+		end
+		local t = stepA / ang
+		local v = (faceDir * math.sin((1 - t) * ang) + dir * math.sin(t * ang)) / math.sin(ang)
+		if v.Magnitude > 0.001 then faceDir = v.Unit end
+	end
+	local function applyFly()
+		if not (cmd and faceDir) then return end
+		local hrp = getChar()
+		if not hrp then return end
+		local bv, bg = hrp:FindFirstChild("FlyBodyVel"), hrp:FindFirstChild("FlyBodyGyro")
+		-- LOOK the way you fly, up and down too (like the game's own flight)
+		local flat = Vector3.new(faceDir.X, 0, faceDir.Z)
+		if flat.Magnitude > 0.05 then lastFlat = flat.Unit end
+		local up = Vector3.yAxis
+		if math.abs(faceDir.Y) > 0.98 and lastFlat then up = faceDir.Y > 0 and -lastFlat or lastFlat end
+		local look = CFrame.lookAt(hrp.Position, hrp.Position + faceDir, up)
+		if bg then bg.CFrame = look else pcall(function() hrp.CFrame = look end) end
+		if bv then
+			-- it only MOVES once it faces (about) the right way; it slows down near the point so it doesn't overshoot
+			if faceDir:Dot(cmd) >= 0.8 and curTarget then
+				bv.Velocity = cmd * math.min(SPEED, (curTarget - hrp.Position).Magnitude * 8)
+			else
+				bv.Velocity = Vector3.zero
+			end
+		end
+	end
+	connect(RunService.Heartbeat, function(dt)
+		if not cmd then return end
+		SPTS.lastHubTp = os.clock()   -- (the "moved by something else" watcher stays quiet while the hub moves you)
+		turnToward(cmd, dt)
+		pcall(applyFly)
+	end)
+	connect(RunService.Stepped, function() if cmd then pcall(applyFly) end end)
+	pcall(function() RunService:UnbindFromRenderStep("WORST_PM_CAM") end)
+	RunService:BindToRenderStep("WORST_PM_CAM", Enum.RenderPriority.Camera.Value + 1, function()
+		if not (cmd and faceDir) then return end
+		pcall(applyFly)
+		local cam = workspace.CurrentCamera
+		local hrp = getChar()
+		if cam and hrp then pcall(function() cam.CFrame = CFrame.lookAt(hrp.Position - faceDir * 14 + Vector3.new(0, 3, 0), hrp.Position + faceDir * 30) end) end
+	end)
+	table.insert(cleanupHooks, function()
+		cmd = nil
+		if cur then cur.cancel = true end
+		pcall(function() RunService:UnbindFromRenderStep("WORST_PM_CAM") end)
+	end)
+
+	-- fly to cf. Returns "arrived", "teleported" or "stopped"
+	local function flyTo(cf, token)
+		curTarget = cf.Position
+		local hrp = getChar()
+		if not hrp then return "stopped" end
+		local anchor, anchorAt, t0 = hrp.Position, os.clock(), os.clock()
+		while alive and not token.cancel do
+			hrp = getChar()
+			if not hrp then cmd = nil return "stopped" end
+			local to = cf.Position - hrp.Position
+			if to.Magnitude <= ARRIVE then cmd = nil stopFly() return "arrived" end
+			cmd = to.Unit
+			-- (the game makes FlyBodyVel a moment after take-off: waiting for it is not "stuck")
+			if (not hrp:FindFirstChild("FlyBodyVel") and os.clock() - t0 < 2) or (faceDir and faceDir:Dot(cmd) < 0.8) then anchor, anchorAt = hrp.Position, os.clock() end
+			if (hrp.Position - anchor).Magnitude >= 10 then anchor, anchorAt = hrp.Position, os.clock() end
+			if os.clock() - anchorAt >= STUCK then   -- stuck: teleport to the point
+				cmd = nil
+				stopFly()
+				pcall(function() hrp.AssemblyLinearVelocity = Vector3.zero hrp.CFrame = cf end)
+				SPTS.log("info", "Player Mode: stuck - teleported to the point.")
+				return "teleported"
+			end
+			task.wait(0.1)
+		end
+		cmd = nil
+		stopFly()
+		return "stopped"
+	end
+
+	local function jumpThenTeleport(why, to)
+		local hrp, hum = getChar()
+		if not hrp then return false end
+		SPTS.log("info", "Player Mode: " .. why .. " - jumping, then teleporting.")
+		hum.Jump = true
+		pcall(function() hum:ChangeState(Enum.HumanoidStateType.Jumping) end)
+		task.wait(0.4)
+		hrp = getChar()
+		if not hrp then return false end
+		SPTS.logTp("Player Mode (can't fly)", hrp, to)
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.CFrame = to
+		return true
+	end
+
+	local function trip(who, to, token)
+		local hrp, hum = getChar()
+		if not hrp then return false end
+		local key = keyFor(to)
+		local route = key and ROUTES[key]
+		local generic = route == nil
+		if generic then route = { steps = { pt(to, "the spot") }, fromArea = { pt(to, "the spot") } } end
+		local final = route.steps[#route.steps].cf
+		local dist = (hrp.Position - final.Position).Magnitude
+		if generic then
+			if dist < 25 then   -- (a short hop: no flight needed)
+				SPTS.logTp(who, hrp, to)
+				hrp.AssemblyLinearVelocity = Vector3.zero
+				hrp.CFrame = to
+				return true
+			end
+		elseif dist <= 8 then
+			return true   -- (already at the spot)
+		end
+		-- WHERE ARE YOU? -> the points to fly
+		local grp, sub = areaOf(hrp.Position)
+		local steps, teleportCF = {}, nil
+		if grp ~= nil and grp == route.group then
+			steps = route.fromArea
+		elseif grp ~= nil then
+			local ex = exitFor(grp, sub)
+			teleportCF = ex.teleport
+			for _, st in ipairs(ex.steps) do steps[#steps + 1] = st end
+			for i, st in ipairs(route.steps) do
+				if not (i == 1 and st.name:sub(1, 1) == "A" and st.name:find("high up", 1, true)) then steps[#steps + 1] = st end
+			end
+		else
+			steps = route.steps
+		end
+		SPTS.log("info", ("Player Mode (%s): %s -> %s (%d point%s)"):format(who, grp or "spawn / elsewhere", key or "a free spot", #steps, #steps == 1 and "" or "s"))
+		-- CAN'T FLY: jump, then teleport
+		if not PM.canFly() then return jumpThenTeleport("you can't fly yet", to) end
+		if teleportCF then   -- (the volcano is a closed place: teleport out to the first point above it)
+			SPTS.logTp(who .. " (volcano exit)", hrp, teleportCF)
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.CFrame = teleportCF
+			task.wait(0.4)
+		end
+		-- TAKE OFF (3 tries)
+		local flying = PM.says() == true
+		if not flying then
+			for _ = 1, 3 do
+				if token.cancel then return false end
+				hrp, hum = getChar()
+				if not hrp then return false end
+				if PM.takeOff(hum) then flying = true break end
+			end
+		end
+		if not flying then return jumpThenTeleport("couldn't take off 3 times", to) end
+		PM.markFlew(true)
+		hrp, hum = getChar()
+		if not hrp then return false end
+		local oldAuto = hum.AutoRotate
+		hum.AutoRotate = false
+		local cam0 = workspace.CurrentCamera
+		faceDir = cam0 and cam0.CFrame.LookVector or hrp.CFrame.LookVector
+		local finished = true
+		for _, st in ipairs(steps) do
+			if token.cancel or not alive then finished = false break end
+			local target = st.cf
+			if st.dyn then target = st.dyn() or st.cf end   -- (a point worked out NOW: straight up from where you are)
+			local res = flyTo(target, token)
+			if res == "stopped" then finished = false break end
+		end
+		cmd, faceDir, curTarget = nil, nil, nil
+		stopFly()
+		pcall(function() local _, h = getChar() if h then h.AutoRotate = oldAuto end end)
+		if not finished then return false end
+		-- LAND (the training happens on the ground), unless Hunt runs / under the map / the chain or Meditate stays in the air
+		local _, h2 = getChar()
+		local noLand = route.noLand or (SPTS.huntActive and not route.land)
+		if h2 and not noLand and not (SPTS.stayFlyNow and SPTS.stayFlyNow()) then PM.land(h2) end
+		return true
+	end
+
+	-- the hub's move: SPTS.moveTo calls this when Move Method = Player Mode
+	function PM.go(who, hrp, to, manual)
+		if cur then
+			if not manual then return false end   -- (the hub's own loops wait for the trip that is running)
+			cur.cancel = true
+			local t0 = os.clock()
+			while cur and os.clock() - t0 < 3 do task.wait(0.05) end
+		end
+		local token = { cancel = false }
+		cur = token
+		local ok, res = pcall(trip, who, to, token)
+		cmd, faceDir, curTarget = nil, nil, nil
+		if cur == token then cur = nil end
+		if not ok then error(res, 0) end
+		return res == true
+	end
 end
 
 -- BLACK SCREEN (Settings > Ui): the screen turns fully black (3D rendering off) and a card in the middle shows your specs:
@@ -4188,6 +4713,17 @@ do
 						end
 						-- LAND after the move (Death Grind resting: stays up until the move to the death spot)
 						if SPTS.landNow and not SPTS.dgRest then SPTS.landNow(chainTrip) end
+						-- STAYING IN THE AIR (BT chain / Meditate / dumbbell): the flight can leave you floating above the spot, so once the tool is on
+						-- and the flight has settled, teleport to the spot's CFrame once more (the screen is still black, you keep flying)
+						if SPTS.stayFlyNow and SPTS.stayFlyNow() and not SPTS.dgRest then
+							task.wait(1.2)
+							local ch3 = player.Character
+							local h3 = ch3 and ch3:FindFirstChild("HumanoidRootPart")
+							if h3 and not SPTS.tpBlocked() and (h3.Position - spot.Position).Magnitude > 2 then
+								h3.AssemblyLinearVelocity = Vector3.zero
+								SPTS.moveTo("Auto Train spot (again, in the air)", h3, spot, false)
+							end
+						end
 					end)
 					SPTS.chainMoveUntil = 0
 					SPTS.coverOff()
@@ -4203,19 +4739,21 @@ do
 				local spot = spotCF
 				local cs = SPTS.currentSpot
 				if not spot or not cs or cs.name == "where you are" then return end
-				if SPTS.tpBlocked() or SPTS.idleLeft() > 0 then return end
+				if SPTS.tpBlocked() or SPTS.idleLeft() > 0 or SPTS.huntActive then return end
 				if SPTS.antiCheckSpot and SPTS.antiCheckSpot(spot) then return end
 				local char = player.Character
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
 				local hrp = char and char:FindFirstChild("HumanoidRootPart")
 				if not (hrp and hum and hum.Health > 0) then return end
+				-- ALWAYS after a take-off: if the jump / flight left you more than 1.5 studs from the spot's CFrame (floating above it,
+				-- or thrown out of a small area), you are teleported back to the CFrame (you keep flying)
 				local far = (hrp.Position - spot.Position).Magnitude
-				if far <= (leashOf[spot] or SPOT_RADIUS) then return end
+				if far <= 1.5 then return end
 				hrp.AssemblyLinearVelocity = Vector3.zero
 				SPTS.moveTo("Auto Train spot", hrp, spot, false)
 				if os.clock() - lastJumpFix > 20 then
 					lastJumpFix = os.clock()
-					SPTS.log("info", ("The jump to fly threw you %d studs out of %s - moved back"):format(math.floor(far), tostring(cs.name)))
+					SPTS.log("info", ("After the take-off you were %d studs from %s - moved back to its CFrame"):format(math.floor(far), tostring(cs.name)))
 				end
 			end
 
@@ -4873,6 +5411,23 @@ do
 				return flying
 			end
 			SPTS.ensureFly = ensureFly
+			-- PLAYER MODE needs these (see the Player Mode block after the Move Method block)
+			SPTS.pm = SPTS.pm or {}
+			SPTS.pm.canFly = function()
+				if not SPTS.flyUnlocked() then return false end
+				return (sptsStat("JF") or 0) >= 10e3 and (sptsStat("PP") or 0) >= 10e3
+			end
+			SPTS.pm.says = function() return gameSaysFlying() end
+			SPTS.pm.markFlew = function(v) hubFlew = v end
+			SPTS.pm.takeOff = function(hum) hookFlyStatus() return takeOff(hum, true) end
+			SPTS.pm.land = function(hum)
+				for _ = 1, 3 do
+					if gameSaysFlying() == false then break end
+					landOff(hum, "Player Mode arrived")
+					if not hubFlew then break end
+				end
+				hubFlew = false
+			end
 			-- ALWAYS FLY OFF: the move still starts with ONE jump. Tools come off (Meditate / chain), you jump once (no flying) and the
 			-- teleport happens in the air. The caller sets SPTS.flyHoldUntil = 0 after the move so the tools come back.
 			-- Already flying (the game says so) = nothing to do. Returns true when you left the ground.
@@ -7028,6 +7583,54 @@ do
 		end
 	end)
 
+	-- GAIN FAILSAFE (Psychic): standing at a spot that does not give the gain it should (a place a bit off the training area) is
+	-- found by comparing the REAL gain with the EXPECTED one (your multipliers, boosts and the area's give - the same numbers as the
+	-- Estimate check). Every 60 s while Auto Train meditates at a Psychic spot: real gain under 50 % of expected two times in a row
+	-- = the hub goes to the CENTRE of that area (no random place) and stays there. It acts at most once per 10 minutes.
+	SPTS.GAIN_MIN = 0.5
+	task.spawn(function()
+		local w, bad, quietUntil = nil, 0, 0
+		while alive do
+			task.wait(5)
+			pcall(function()
+				local cs, at = SPTS.currentSpot, SPTS.lastSpotAt
+				local meditating = SPTS.holdsMeditate ~= nil and SPTS.holdsMeditate() == true
+				local hrp = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+				local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+				if not (SPTS.trainOn and cs and cs.mode == "Psychic" and at and os.clock() - at < 20 and meditating and hrp and hum and hum.Health > 0)
+					or SPTS.huntActive or SPTS.grindBusy or SPTS.idleLeft() > 0 or os.clock() < quietUntil
+					or os.clock() - (SPTS.lastHubTp or 0) < 15 then
+					w, bad = nil, 0   -- (not training there right now, or just moved: measure again from zero)
+					return
+				end
+				local v = sptsStat("PP")
+				if not v then return end
+				if not w or w.name ~= cs.name then w, bad = { t = os.clock(), v = v, name = cs.name }, 0 return end
+				if os.clock() - w.t < 60 then return end
+				local base, rough = SPTS.tickBase("PP")
+				local tk = SPTS.tickOf("PP", w.v)
+				local gNow = EG.seg("PP", w.v, false, 0)
+				local expected = (not rough and base and tk and tk > 0) and (base * multOf("PP") * gNow / tk * 60) or nil
+				local real = (v - w.v) / (os.clock() - w.t) * 60
+				w = { t = os.clock(), v = v, name = cs.name }
+				if not expected or expected <= 0 then bad = 0 return end
+				if real >= expected * SPTS.GAIN_MIN then bad = 0 return end
+				bad = bad + 1
+				SPTS.log("info", ("Gain check at %s: real %s/min is under %d%% of the expected %s/min (%d/2)"):format(cs.name, SPTS.fmt(real), SPTS.GAIN_MIN * 100, SPTS.fmt(expected), bad))
+				if bad < 2 then return end
+				bad, w, quietUntil = 0, nil, os.clock() + 600
+				for _, sp in ipairs(SPTS.SPOTS.Psychic or {}) do
+					if sp.name == cs.name then
+						sp._pick = sp.cf   -- the centre: the hub keeps you near this one from now on
+						SPTS.log("info", "Gain failsafe: going to the centre of " .. cs.name .. " (the gain was too low).")
+						SPTS.moveTo("Gain failsafe", hrp, sp.cf, false)
+						SPTS.lastSpotCF, SPTS.lastSpotAt = sp.cf, os.clock()
+					end
+				end
+			end)
+		end
+	end)
+
 	local buyEntries = {
 		{
 			-- TOGGLE "Auto Buy Multipliers": presses + whenever you have enough tokens
@@ -7209,16 +7812,16 @@ do
 	-- ONLY these accounts get Under the Map (the toggle is hidden for everyone else and it never turns on)
 	SPTS.UM_USERS = { ["worst_uron"] = true, ["875387548"] = true, ["w_testsa"] = true }
 	SPTS.UM_OK = SPTS.SPECIAL == true   -- (Sinstick: every account in SPECIAL_IDS, not the author's name list above)
-	local UM = { ok = {}, fail = {}, zero = {}, MIN = { Rogue = 20e18 } }
+	local UM = { ok = {}, fail = {}, zero = {}, MIN = { Rogue = 20e18, Slayer = 100e18 }, PCT = 0.10 }   -- (minimum Total Power: Rogue 20Qi, Slayer 100Qi)   -- PCT = the share of their HP one punch must take (10%)
 	pcall(function()
 		local raw = Store.read("hunt_under.json")
 		local d = raw and HttpService:JSONDecode(raw)
 		if type(d) == "table" then
 			if type(d.ok) == "table" then UM.ok = d.ok end
-			if type(d.fail) == "table" then UM.fail = d.fail end
+			if type(d.fail) == "table" and d.v == 2 then UM.fail = d.fail end   -- (saved "needs more Fist" notes from the old 30% rule are dropped: they test again at 10%)
 		end
 	end)
-	function UM.save() pcall(Store.write, "hunt_under.json", HttpService:JSONEncode({ ok = UM.ok, fail = UM.fail })) end
+	function UM.save() pcall(Store.write, "hunt_under.json", HttpService:JSONEncode({ v = 2, ok = UM.ok, fail = UM.fail })) end
 	function UM.on() return SPTS.UM_OK == true and SPTS.dontDie == true end
 	function UM.name(name) return UM.on() and TARGET_BY[name] ~= nil end
 	-- the Total Power needed (nil = unknown: nothing blocks a picked NPC, but "Strongest" skips it)
@@ -7247,7 +7850,7 @@ do
 				UM.fail[name], UM.zero[name] = nil, nil
 				UM.save()
 			elseif fs then
-				return ("needs %s Fist to take 30%% of its HP in one punch (you have %s)"):format(SPTS.fmt(f.needFS), SPTS.fmt(fs))
+				return ("needs %s Fist to take 10%% of its HP in one punch (you have %s)"):format(SPTS.fmt(f.needFS), SPTS.fmt(fs))
 			end
 		end
 		return nil
@@ -7292,6 +7895,7 @@ do
 	local AREA_LEASH = 80    -- studs: further than this from the target's area -> back to it
 	local HUNT_MIN_HP = 0.4  -- under 40 % HP it doesn't go (back) to a target: Auto Train (Death Grind too) keeps going meanwhile
 	local PULL_RANGE = 300   -- studs: targets this close to you are pulled
+	local PULL_RANGE_BOTH = 450   -- ("Rogue + Slayer": they stand further apart, so the pull reaches further)
 	local R_EVERY    = 1.05  -- seconds between two punches (the game's Sphere Punch cooldown is 1 s)
 	-- x2 SKILL SPEED gamepass (5145588): the game's cooldown is halved (0.5 s) -> punches every 0.55 s
 	local X2_PASS, R_EVERY_X2 = 5145588, 0.55
@@ -7308,6 +7912,7 @@ do
 	local function rEvery() return SPTS.x2Skill and R_EVERY_X2 or R_EVERY end
 	local SCAN_EVERY = 1.5   -- seconds between map scans for Bullies (scanning is slow)
 	local STACK_DIST = 6     -- studs in front of you where every target is stacked
+	local HIDDEN_DOWN = 12   -- studs LOWER than you the stack is held while Hidden (Under the Map) is ON: the Sphere goes DOWN, nobody sees it
 	local RESPAWN    = 15    -- default of the "Respawn Wait" slider: seconds you train after clearing a target, then come back
 	SPTS.respawnWait = RESPAWN
 	local VIM_ok, VIM = pcall(function() return game:GetService("VirtualInputManager") end)
@@ -7538,6 +8143,25 @@ do
 	end
 	local function punchAt(pos)
 		local remote = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
+		-- PC ONLY: the REAL R key, so the game plays the animation and sends the punch itself. The mouse is put on the spot first
+		-- (R aims where the mouse is) and your character turns toward it. Phone / executors without key presses, a focused text box, or
+		-- a spot that is off screen: the remote below is used instead (no animation).
+		if pos and VIM_ok and UserInputService.KeyboardEnabled and not (SPTS.onPhone and SPTS.onPhone())
+			and UserInputService:GetFocusedTextBox() == nil then
+			local char0 = player.Character
+			local hrp0 = char0 and char0:FindFirstChild("HumanoidRootPart")
+			local cam0 = workspace.CurrentCamera
+			if hrp0 and cam0 then
+				local v, onScreen = cam0:WorldToViewportPoint(pos)
+				if onScreen then
+					pcall(function() hrp0.CFrame = CFrame.lookAt(hrp0.Position, Vector3.new(pos.X, hrp0.Position.Y, pos.Z)) end)
+					pcall(function() VIM:SendMouseMoveEvent(v.X, v.Y, game) end)
+					task.wait(0.03)
+					pressR()
+					return
+				end
+			end
+		end
 		if not (remote and pos) then pressR() return end
 		-- like the game: turn toward the spot first (only the way you face, not where you stand)
 		local char = player.Character
@@ -7729,10 +8353,11 @@ do
 				local look = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
 				if look.Magnitude < 0.01 then look = Vector3.new(target.cf.LookVector.X, 0, target.cf.LookVector.Z) end
 				if look.Magnitude < 0.01 then look = Vector3.new(0, 0, -1) end
-				local spot = CFrame.new(hrp.Position + look.Unit * STACK_DIST)
+				local spot = CFrame.new(hrp.Position + look.Unit * STACK_DIST - Vector3.new(0, UM.on() and HIDDEN_DOWN or 0, 0))
 				local n, sum, stack, nearest, nd = 0, Vector3.zero, {}, nil, nil
+				local pullRange = (target.name == "Rogue + Slayer") and PULL_RANGE_BOTH or PULL_RANGE
 				for _, b in ipairs(cache) do
-					if b.hum.Parent and b.hum.Health > 0 and (b.root.Position - hrp.Position).Magnitude < PULL_RANGE then
+					if b.hum.Parent and b.hum.Health > 0 and (b.root.Position - hrp.Position).Magnitude < pullRange then
 						if pulling() then
 							pcall(function()
 								b.root.AssemblyLinearVelocity = Vector3.zero
@@ -7992,18 +8617,18 @@ do
 									if lost > best then best = lost end
 								end
 								local fs = up.fs or sptsStat("FS") or 0
-								if best >= 0.3 then
+								if best >= UM.PCT then
 									UM.ok[up.name], UM.fail[up.name], UM.zero[up.name] = { fs = fs, at = os.time() }, nil, nil
 									UM.save()
 									UM.apply()
 									SPTS.log("hunt", ("Under the Map: one punch took %d%% of %s's HP - hunting it from under the map now"):format(math.floor(best * 100), up.name))
 								elseif best > 0 or (UM.zero[up.name] or 0) >= 3 then
-									local need = (best > 0) and fs * (0.3 / best) * 1.05 or fs * RETEST_GROWTH
+									local need = (best > 0) and fs * (UM.PCT / best) * 1.05 or fs * RETEST_GROWTH
 									need = math.max(need, fs * 1.05)
 									UM.fail[up.name], UM.zero[up.name] = { fs = fs, needFS = need, at = os.time() }, nil
 									UM.save()
 									cache = nil
-									SPTS.log("hunt", ("Under the Map: one punch took only %d%% of %s's HP (needs 30%%) - back at %s Fist (you have %s), training meanwhile"):format(
+									SPTS.log("hunt", ("Under the Map: one punch took only %d%% of %s's HP (needs 10%%) - back at %s Fist (you have %s), training meanwhile"):format(
 										math.floor(best * 100), up.name, SPTS.fmt(need), SPTS.fmt(fs)))
 								else
 									UM.zero[up.name] = (UM.zero[up.name] or 0) + 1   -- (no damage at all: the punch may not have landed, tries again)
@@ -8661,8 +9286,8 @@ do
 	}
 	SPTS.pullRow = pullRow
 	local dontDieRow = {
-		type = "toggle", name = "Under the Map (Risky)", icon = "🕳", default = false,
-		desc = "Special only. ON: every NPC is hunted from a spot under the map (they spawn but can't hit you). Needs the minimum Total Power (Rogue 20Qi, the others their recommended), then ONE punch at the normal spot must take 30% of their HP, else it trains until your Fist is enough.",
+		type = "toggle", name = "Hidden", icon = "🕳", default = false,
+		desc = "Special only (the accounts in SPECIAL_IDS). ON: every NPC is hunted from a spot under the map (they spawn but can't hit you). Needs the minimum Total Power (Rogue 20Qi, the others their recommended), then ONE punch at the normal spot must take 10% of their HP, else it trains until your Fist is enough.",
 		callback = function(v)
 			SPTS.dontDie = v == true and SPTS.UM_OK == true
 			UM.apply()
@@ -8696,6 +9321,35 @@ do
 			saveTough()
 			SPTS.log("hunt", ("Reset Fear: forgot %d NPC%s you died at / couldn't hurt - Hunt goes back to them now."):format(n, n == 1 and "" or "s"))
 			return true
+		end,
+	}
+	-- TOGGLE "Spam Sphere": sends the Sphere Punch again and again (every cooldown) toward where you face, with or without an NPC
+	local spamRun = false
+	local function startSpam()
+		if spamRun then return end
+		spamRun = true
+		task.spawn(function()
+			while alive and SPTS.spamSphere do
+				pcall(function()
+					local char = player.Character
+					local hrp = char and char:FindFirstChild("HumanoidRootPart")
+					local hum = char and char:FindFirstChildOfClass("Humanoid")
+					if hrp and hum and hum.Health > 0 and SPTS.idleLeft() <= 0 and not SPTS.tpBlocked() then
+						punchAt(hrp.Position + hrp.CFrame.LookVector * 40)
+					end
+				end)
+				task.wait(rEvery() + 0.02)
+			end
+			spamRun = false
+		end)
+	end
+	local spamRow = {
+		type = "toggle", name = "Spam Sphere", icon = "💥", default = false,
+		desc = "Sends the Sphere Punch again and again (every cooldown) in front of you, even when there is no NPC. Saved like the other toggles: if it was on, it is on again after you execute.",
+		callback = function(v)
+			SPTS.spamSphere = v == true
+			if SPTS.spamSphere then startSpam() end
+			SPTS.log("hunt", "Spam Sphere " .. (SPTS.spamSphere and "ON" or "OFF"))
 		end,
 	}
 	local allInfo = { type = "info", name = "What You Can Fight", icon = GAME_ICONS.sword, noSave = true, desc = "" }
@@ -9131,8 +9785,8 @@ do
 	TAB_SCRIPTS.Hunt = { pages = {
 		{ name = "Kill", entries = (function()
 			local list = { targetRow, entry, pullRow }
-			if SPTS.UM_OK then list[#list + 1] = dontDieRow end   -- Under the Map: only the 3 allowed accounts see it
-			for _, e in ipairs({ respawnRow, fearRow, killInfo, allInfo }) do list[#list + 1] = e end
+			if SPTS.UM_OK then list[#list + 1] = dontDieRow end   -- Hidden: every Special account sees it (Sinstick)
+			for _, e in ipairs({ respawnRow, fearRow, spamRow, killInfo, allInfo }) do list[#list + 1] = e end
 			return list
 		end)() },
 	} }
@@ -13740,11 +14394,59 @@ do
 
 	-- UPDATES box (under the log lines): every update we make, newest first. Add the next update at the TOP of SPTS.UPDATES.
 	SPTS.UPDATES = {
-		{ title = "Sinstick v1.3", lines = {
-			"Author's Updates 1-32 merged into Sinstick. Differences from the author's version:",
+		{ title = "Sinstick v1.4", lines = {
+			"Author's Updates 1-47 merged into Sinstick. Differences from the author's version:",
 			"Special = your UserId in SPECIAL_IDS (top of the script), not the loader. Hops / Auto Execute load the Sinstick repo, not the loader.",
-			"Under the Map (Risky): every Special account (the author's 3-account list is not used). Website / phone dashboard page left out.",
+			"Hidden (Under the Map): every Special account (the author's 3-account list is not used). Website / phone dashboard page left out.",
 			"Kept: Hop if fix, strict Server Count auto hop with a fresh server list, Hop until below v1.17 (5 s countdown), no Auto Kill death lock.",
+		} },
+		{ title = "Update 47  ·  5 Dec 2026", lines = {
+			"Random places are closer to the centre now: the \"around\" radius went from 15 to 8 studs (some Psychic places were a bit outside the training area).",
+			"New Gain failsafe (Psychic, Auto Train): every 60 s it compares your REAL gain with the EXPECTED one (multipliers, boosts, area give). Under 50% two times in a row = the hub goes to the CENTRE of that Psychic area and stays there (Player Mode flies there). Logs show \"Gain check\" lines and \"Gain failsafe\". It acts once per 10 minutes at most. Only Psychic for now. Not tested in-game.",
+		} },
+		{ title = "Update 46  ·  5 Dec 2026", lines = {
+			"Fix: Hop If Player Near Spot no longer hops when nothing is running. Before, the Main Train dropdown on Body Toughness was enough, even with Auto Train off. Now the hub must be working (Auto Train, Auto Kill, Hunt, or standing at a training spot). Not tested in-game.",
+		} },
+		{ title = "Update 45  ·  5 Dec 2026", lines = {
+			"Hop If Player Near Spot now also works while Hidden (Under the Map) is ON, whatever the main training is. A player inside the Avoid Radius (measured from where you stand under the map) makes the hub hop. Before, it only worked while training Body Toughness. Not tested in-game.",
+		} },
+		{ title = "Update 44  ·  5 Dec 2026", lines = {
+			"Hunt with Hidden (Under the Map) ON: the pulled NPCs are now held 12 studs LOWER than you (still 6 in front), so the Sphere Punch goes down toward them and nobody can see the ball in the sky. (With the real R key, the mouse is put on them as before; if they're off screen the remote is used.) Not tested in-game.",
+		} },
+		{ title = "Update 43  ·  5 Dec 2026", lines = {
+			"Spam Sphere is now saved like the other toggles: if it was ON, it is ON again after you execute (it was always OFF before). Not tested in-game.",
+		} },
+		{ title = "Update 42  ·  5 Dec 2026", lines = {
+			"Hunt: target \"Rogue + Slayer\" now pulls NPCs up to 450 studs away (was 300), so it gets all the Rogue and the Slayer. Every other target is still 300. Not tested in-game.",
+		} },
+		{ title = "Update 41  ·  5 Dec 2026", lines = {
+			"NEW Move Method: Player Mode (Settings > General). The hub flies you to the place like a player: fixed points (A first, the gates, the ways in), turning slowly like the arrow keys, looking the way it flies. No tween, no long teleports. It lands after arriving (not while Hunt runs, not under the map, not while the chain / Meditate stays in the air) and takes off again on the next move.",
+			"Where you are is worked out from your position, so no Reset is needed: the area you are in has an exit, then the way goes on. After a death it plans again from the spawn. Same area = straight there. Can't fly (or 3 failed take-offs) = jump, then teleport. Stuck 3 s within 10 studs = teleport to that point.",
+			"Player Mode has its OWN points: the Teleport spots are not changed. Not tested in-game.",
+		} },
+		{ title = "Update 40  ·  5 Dec 2026", lines = {
+			"The Servers page (Settings) is now also there for Normal accounts, not only Special: Server Details, Copy Server ID, Join Server ID, Auto Execute after Hop / Rejoin, Auto Rejoin when kicked, Server Count, Hop if, Auto Server Hop and Hop Now. Shop and Players stay Special only.",
+		} },
+		{ title = "Update 39  ·  4 Dec 2026", lines = {
+			"Sphere Punch on PC now presses the REAL R key (the game plays the animation and sends the punch itself). The mouse is moved onto the NPCs first, so don't use the mouse while Hunt or Spam Sphere is punching. Phone / no key presses / NPC off screen / a text box in focus: the remote is used like before (no animation).",
+		} },
+		{ title = "Update 38  ·  4 Dec 2026", lines = {
+			"New toggle \"Spam Sphere\" (Hunt > Kill, under Reset Fear): sends the Sphere Punch again and again, every cooldown, in front of you - even with no NPC. Off every time you execute.",
+		} },
+		{ title = "Update 37  ·  4 Dec 2026", lines = {
+			"Hidden: Slayer now needs 100Qi Total Power (Fist + Body Toughness), instead of the board's 490Qi. Then the 10% punch test decides.",
+		} },
+		{ title = "Update 36  ·  4 Dec 2026", lines = {
+			"Hidden: Slayer no longer has a Total Power minimum (it was 490Qi). Only the 10% punch test decides. Rogue still needs 20Qi; the other NPCs are unchanged.",
+		} },
+		{ title = "Update 35  ·  4 Dec 2026", lines = {
+			"The Under the Map toggle is now called \"Hidden\". The test punch now only has to take 10% of the NPC's HP (was 30%). Saved \"needs more Fist\" notes from the old rule are dropped, so every NPC is tested again.",
+		} },
+		{ title = "Update 34  ·  4 Dec 2026", lines = {
+			"Every time Auto Train takes off to fly (jump + fly), 0.7 s, 1.6 s and 2.8 s later the hub teleports you back to the training spot CFrame if you are more than 1.5 studs from it (before, only when you were thrown outside the spot). You keep flying. Not while Hunt is active. The Logs say how far you were.",
+		} },
+		{ title = "Update 33  ·  4 Dec 2026", lines = {
+			"Auto Train spot move while flying (BT chain / Meditate / dumbbell): you still stay in the air, but after the tool is on and the flight has settled, the hub teleports to the spot CFrame once more, so you are not left floating above it.",
 		} },
 		{ title = "Update 32  ·  4 Dec 2026", lines = {
 			"Under the Map (Risky) is now only for 3 accounts. Everyone else does not see the toggle and it can never turn on.",
