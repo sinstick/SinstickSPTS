@@ -1,4 +1,4 @@
---// =====================================================================================================
+--// (1.41) =====================================================================================================
 --// WORST Hub (Super Power Training Simulator)
 --//   * Home     : welcome line, PLAYER STATUS card (your 5 SPTS stats), 4 right-hand status cards, Discord card (Ping / FPS / Executor)
 --//   * Main     : Train (Main / Sub Train, BT Chain, Death Grind, Auto Train ...), Quest (Auto Quest, Auto Claim), Teleport
@@ -7768,12 +7768,6 @@ do
 				end
 			end
 			if calcResult._desc.Text ~= t then calcResult._desc.Text = t end
-			-- the full text in the console (F9) too, since the row cuts it off: when the BREAKDOWN part changes, max every 10 s
-			local bd = t:match("BREAKDOWN.*$")
-			if bd and bd ~= SPTS.lastBreakdown and os.clock() - (SPTS.lastBreakdownAt or -99) > 10 then
-				SPTS.lastBreakdown, SPTS.lastBreakdownAt = bd, os.clock()
-				print("[Sinstick Calculator] " .. t)
-			end
 		end
 		-- the Quest page (Main > Quest): the estimate of the current Main Quest
 		local qr = SPTS.questRows
