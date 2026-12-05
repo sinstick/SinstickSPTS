@@ -1,4 +1,4 @@
---// (1.4) =====================================================================================================
+--// =====================================================================================================
 --// WORST Hub (Super Power Training Simulator)
 --//   * Home     : welcome line, PLAYER STATUS card (your 5 SPTS stats), 4 right-hand status cards, Discord card (Ping / FPS / Executor)
 --//   * Main     : Train (Main / Sub Train, BT Chain, Death Grind, Auto Train ...), Quest (Auto Quest, Auto Claim), Teleport
@@ -956,7 +956,7 @@ new("UIGradient", {
 end
 icon(window, "logo", "", 56, 52, 60) -- only shows if an image id is set
 
-local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.4</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
+local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.41</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
 titleLabel.Size = UDim2.fromOffset(1150, 41)   -- wider so the version tag fits
 SPTS.subtitle = label(window, SPECIAL_IDS[player.UserId] and "Special" or "Ultimate", 108, 72, 19, C.sub, Enum.Font.Gotham)   -- (Special users see "Special"; Hunt key users see the time left)
 
@@ -7087,8 +7087,9 @@ do
 		local W = EG.data().FS_Weight
 		if type(W) ~= "table" then return nil end
 		local best, nextReq
-		for i = 1, 12 do
+		for i = 1, 200 do   -- (every weight the game has - it used to stop at 12, so later weights were never counted)
 			local w = gi(W, i)
+			if w == nil then break end
 			local req = type(w) == "table" and type(w.Req) == "table" and tonumber(w.Req.FistStrength)
 			local g = type(w) == "table" and tonumber(w.Give)
 			if req and g then
@@ -7128,7 +7129,13 @@ do
 			local f = c2 and c2["100 BT area"] and math.max(c2["100 BT area"] * k, SPTS.CHAIN_MIN)
 			if f and f > v and (not nextAt or f < nextAt) then nextAt = f end
 		end
-		return st.areas[idx].give * gm, nextAt
+		-- WITH A CHAIN every area is x2 the one before: 100 BT area = GiveMulti, 10K = x2, Igloo = x4, 1M = x8 ... 10T = x128
+		-- (NOT the normal area values 5, 10, 20, 50, 100, 2000, 40K, 800K - those jump x20 at the top, chains don't: the
+		-- chain's own BT numbers also rise a steady x2.65 per area). Checked in-game: Chain III in the 10K area at x32,768
+		-- gives exactly 32,768 x 100B x 2 = 6.5536Qa a tick; Chain I in the 100 BT area: 40.96K -> 12.29B (= GiveMulti 1.5M x 8,192).
+		local step = 0
+		for i = 1, idx do if st.areas[i].spot then step = step + 1 end end   -- (100 BT area = step 1)
+		return gm * 2 ^ math.max(step - 1, 0), nextAt
 	end
 	-- YOUR GEAR BONUS (hardcoded from what the game itself sends and keeps):
 	--   every gain message is { "FS_Gained_Handler", newTotal, base, bonus }: base = give x your multiplier, bonus = the gear part on top.
@@ -7143,9 +7150,27 @@ do
 			if not rem then return end
 			connect(rem.OnClientEvent, function(d)
 				if type(d) ~= "table" or type(d[1]) ~= "string" then return end
+				if d[1] == "OnEquipBTWeight" then   -- the chain you put on (its weight: Chain I = 25T, 0 = none)
+					local w = tonumber(d[2]) or 0
+					local best, bestD = 0, nil
+					if w > 0 then
+						for n, t in ipairs(SPTS.CHAIN_REAL or {}) do
+							local f = t["100 BT area"]
+							local dd = f and math.abs(math.log(w) - math.log(f))
+							if dd and (not bestD or dd < bestD) then best, bestD = n, dd end
+						end
+					end
+					SPTS.wornChain = best
+					return
+				end
 				local k = d[1]:match("^(%a%a)_Gained_Handler$")
 				local base, bonus = tonumber(d[3]), tonumber(d[4])
-				if k and base and bonus and base > 0 then SPTS.gainSeen[k] = { ratio = bonus / base, base = base, at = os.clock() } end
+				if k and base and bonus and base > 0 then
+					local now, prev = os.clock(), SPTS.gainSeen[k]
+					local dt = prev and now - prev.at
+					if not (dt and dt > 0.2 and dt < 5) then dt = prev and prev.dt end   -- (a pause in training is not a tick)
+					SPTS.gainSeen[k] = { ratio = bonus / base, base = base, gain = base + bonus, at = now, dt = dt }
+				end
 			end)
 		end)
 	end
@@ -7178,7 +7203,157 @@ do
 			local o = SPTS.gainSeen[k2]
 			if o then return 1 + o.ratio, o.ratio * 100, "from the game" end
 		end
+		-- not training anything right now: the bonus saved with the last real-gain match (this stat first)
+		for _, k2 in ipairs({ key, "FS", "BT", "PP" }) do
+			local sv = SPTS.calib and SPTS.calib[k2]
+			local gf = sv and sv.v == 3 and tonumber(sv.gf)   -- (3 = CALIB_V below)
+			if gf and gf >= 1 then return gf, (gf - 1) * 100, "saved from the game" end
+		end
 		return nil
+	end
+	-- which chain you REALLY train with: the one whose gain matches what the game gives you right now (needs a BT gain in the
+	-- last 30 s), else the one the game said you put on, else the hub's own setting (Body Chains = the best one, else none)
+	local CALIB_V = 3   -- (saved real-gain matches made by an older formula are not used)
+	-- your EXACT Body Toughness setup right now, from your gains: every chain (and no chain) in every area is a candidate and
+	-- the one whose gain is closest to the game's base wins (they are all at least x1.95 apart, so it can't mix them up).
+	-- Returns chain (0 = none), the area's step (1 = 100 BT area), the model gain for 1 multiplier - or nil (not training BT)
+	function EG.btActual()
+		local seen = SPTS.gainSeen.BT
+		local st = EST_BYKEY.BT
+		if not (seen and st and os.clock() - seen.at < 30 and seen.base > 0) then return nil end
+		local want = seen.base / multOf("BT")
+		local bestN, bestS, bestG, bestD
+		local function try(n, sIdx, g)
+			if g and g > 0 then
+				local dd = math.abs(math.log(g) - math.log(want))
+				if not bestD or dd < bestD then bestN, bestS, bestG, bestD = n, sIdx, g, dd end
+			end
+		end
+		local step = 0
+		for _, a in ipairs(st.areas) do
+			if a.spot then step = step + 1 end
+			try(0, step, a.give)   -- (no chain: the normal area values; step 0 = push-ups)
+		end
+		for n = 1, #(SPTS.CHAIN_REAL or {}) do
+			local w = gi(EG.data().BT_Weight, n)
+			local gm = type(w) == "table" and tonumber(w.GiveMulti)
+			if gm then for sIdx = 1, step do try(n, sIdx, gm * 2 ^ (sIdx - 1)) end end
+		end
+		if bestD and bestD < math.log(1.4) then return bestN, bestS, bestG end
+		return nil
+	end
+	function EG.btChain()
+		local n = EG.btActual()
+		if n then return n, "from your gains" end
+		if SPTS.wornChain then return SPTS.wornChain, "the chain you equipped" end
+		local sv = SPTS.calib.BT
+		if sv and sv.v == CALIB_V and tonumber(sv.chain) then return tonumber(sv.chain), "saved from your gains" end
+		return SPTS.bodyChains and -1 or 0, "the hub's Main Train"
+	end
+	-- SAVED MATCH: the last real-gain match of every stat (with its dumbbell / chain), kept in calc_calib.json, so the estimates
+	-- stay matched while you train something else and after a rejoin. Train a stat a few seconds once and it is remembered.
+	local CALIB_FILE = "calc_calib.json"
+	SPTS.calib = SPTS.calib or {}
+	pcall(function()
+		local raw = Store.read(CALIB_FILE)
+		local d = raw and game:GetService("HttpService"):JSONDecode(raw)
+		if type(d) == "table" then SPTS.calib = d end
+	end)
+	local calibSavedAt = 0
+	local function saveCalib(key, rec)
+		SPTS.calib[key] = rec
+		if os.clock() - calibSavedAt > 30 then   -- (the file at most every 30 s)
+			calibSavedAt = os.clock()
+			pcall(function() Store.write(CALIB_FILE, game:GetService("HttpService"):JSONEncode(SPTS.calib)) end)
+		end
+	end
+	-- is the dumbbell REALLY in use? From your Fist gains (the closer match wins), else Main Train "Fist Weight"
+	-- your EXACT Fist setup right now, from your gains: every dumbbell weight and every Fist area is a candidate, the closest
+	-- to the game's base wins. Returns true = a dumbbell, the weight number (or the area), the model gain - or nil
+	function EG.fsActual()
+		local seen = SPTS.gainSeen.FS
+		local st = EST_BYKEY.FS
+		if not (seen and st and os.clock() - seen.at < 30 and seen.base > 0) then return nil end
+		local want = seen.base / multOf("FS")
+		local bestDumb, bestI, bestG, bestD
+		local function try(isDumb, i, g)
+			if g and g > 0 then
+				local dd = math.abs(math.log(g) - math.log(want))
+				if not bestD or dd < bestD then bestDumb, bestI, bestG, bestD = isDumb, i, g, dd end
+			end
+		end
+		for i, a in ipairs(st.areas) do try(false, i, a.give) end
+		local W = EG.data().FS_Weight
+		if type(W) == "table" then
+			for i = 1, 200 do
+				local w = gi(W, i)
+				if w == nil then break end
+				try(true, i, type(w) == "table" and tonumber(w.Give))
+			end
+		end
+		if bestD and bestD < math.log(1.4) then return bestDumb, bestI, bestG end
+		return nil
+	end
+	function EG.fsDumb()
+		local d = EG.fsActual()
+		if d ~= nil then return d, "from your gains" end
+		local sv = SPTS.calib.FS
+		if sv and sv.v == CALIB_V and sv.dumb ~= nil then return sv.dumb == true, "saved from your gains" end
+		return SPTS.fistWeight == true, "the hub's Main Train"
+	end
+	-- LIVE CORRECTION: what the game REALLY gives you (base + gear bonus per tick, ticks measured) divided by what the model
+	-- (area x multiplier x chain x gear / tick) says for your real stat right now. Every estimate is multiplied by it, so the
+	-- area you really stand in, your real chain and every bonus are all counted. Needs a gain of that stat in the last 30 s.
+	-- returns: correction, the record it came from ({ gain, dt, at = os.time() }), true when it is the saved one
+	function EG.liveCorr(key)
+		local seen, real = SPTS.gainSeen[key], sptsStat(key)
+		local sv = SPTS.calib[key]
+		local saved = sv and sv.v == CALIB_V and tonumber(sv.c) and sv.c > 0 and sv or nil
+		if not (seen and real and seen.dt and seen.gain and os.clock() - seen.at < 30) then
+			return saved and saved.c, saved, saved ~= nil   -- not training it now: the saved match (nil = never measured)
+		end
+		local chain = (key == "BT" and EG.btChain()) or 0
+		local dumb = key == "FS" and EG.fsDumb() or false
+		local g
+		if key == "BT" then local _, _, g2 = EG.btActual() g = g2 end      -- (the area / chain you REALLY train in)
+		if key == "FS" then local _, _, g2 = EG.fsActual() g = g2 end      -- (the weight / area you REALLY use)
+		g = g or EG.seg(key, real, dumb, chain)
+		local tk = SPTS.tickOf(key, real)
+		local gf = EG.gear(key) or 1
+		if not (g and g > 0 and tk) then return saved and saved.c, saved, saved ~= nil end
+		local model = multOf(key) * g * gf / tk
+		local c = (seen.gain / seen.dt) / model
+		if not (c > 0 and c < math.huge) then return saved and saved.c, saved, saved ~= nil end   -- (only a broken number is refused)
+		local rec = { v = CALIB_V, c = c, gf = gf, gain = seen.gain, dt = seen.dt, at = os.time(), dumb = key == "FS" and dumb or nil,
+			chain = key == "BT" and chain or nil }
+		saveCalib(key, rec)
+		return c, rec, false
+	end
+	-- keep the saved match fresh while you train (every 10 s, whatever page is open)
+	task.spawn(function()
+		while alive do
+			task.wait(10)
+			for _, k in ipairs({ "FS", "BT", "PP" }) do pcall(EG.liveCorr, k) end
+		end
+	end)
+	-- the FASTEST chain at this BT (auto): every chain you can wear is compared (a new chain starts again in its first area,
+	-- so it is only worth it once it beats the old chain in its best area). Returns chain, its gain, where something changes next
+	-- (any chain's next area, or the next chain becoming wearable) - then it is compared again.
+	function EG.bestChainAt(v)
+		local st = EST_BYKEY.BT
+		local top = EG.chainOf(v)
+		if top == 0 then return 0 end
+		local bestN, bestG, nx
+		for n = 1, top do
+			local g, na = EG.chainSeg(st, v, n, false)
+			if g and (not bestG or g > bestG) then bestN, bestG = n, g end
+			if na and na > v and (not nx or na < nx) then nx = na end
+		end
+		local k = SPTS.deathGrind and 1 or SPTS.SAFE_X
+		local c2 = SPTS.CHAIN_REAL and SPTS.CHAIN_REAL[top + 1]
+		local f = c2 and c2["100 BT area"] and math.max(c2["100 BT area"] * k, SPTS.CHAIN_MIN)
+		if f and f > v and (not nx or f < nx) then nx = f end
+		return bestN or 0, bestG, nx
 	end
 	function EG.seg(key, v, dumb, chain)
 		local st = EST_BYKEY[key]
@@ -7186,12 +7361,13 @@ do
 			local g, nx = EG.dumbbell(v)
 			if g then return g, nx end
 		end
-		if key == "BT" and chain and chain ~= 0 then
-			local n = chain > 0 and chain or EG.chainOf(v)
-			if n > 0 then
-				local g, nx = EG.chainSeg(st, v, n, chain < 0)
-				if g then return g, nx end
-			end
+		if key == "BT" and chain and chain > 0 then
+			local g, nx = EG.chainSeg(st, v, chain, false)
+			if g then return g, nx end
+		end
+		if key == "BT" and chain and chain < 0 then
+			local n, g, nx = EG.bestChainAt(v)
+			if n > 0 and g then return g, nx end
 		end
 		local idx = areaIndex(st, v)
 		local nextA = st.areas[idx + 1]
@@ -7214,20 +7390,27 @@ do
 		local st = EST_BYKEY[key]
 		if not (st and st.areas and cur and goal and perUnit and perUnit > 0) then return nil end
 		if cur >= goal then return 0 end
-		local v, total, firstJump, guard = cur, 0, nil, 0
+		local v, total, firstJump, guard, jumps = cur, 0, nil, 0, {}
+		-- always the BEST gear your stat allows (like the original hub): the best dumbbell weight for your Fist, the best chain
+		-- for your Body Toughness (the FASTEST chain you can wear, see EG.bestChainAt) - moving up on the way.
+		-- (your real gains are still matched with what you really wear right now, see EG.liveCorr)
+		local dumb, chain = true, -1
+		perUnit = perUnit * (EG.liveCorr(key) or 1)   -- (matched to your real gains when the game sent some lately)
 		while v < goal and guard < 200 do
 			guard = guard + 1
-			local give, nextAt = EG.seg(key, v, true, -1)   -- (a dumbbell / chain counts as soon as your stat is enough for it)
+			local give, nextAt = EG.seg(key, v, dumb, chain)   -- (with them: they count as soon as your stat is enough for them)
 			if nextAt and nextAt <= v then nextAt = nil end
 			local segEnd = nextAt and math.min(goal, nextAt) or goal
 			total = total + (segEnd - v) / (perUnit * give) * SPTS.tickOf(key, v)
 			v = segEnd
-			if nextAt and v >= nextAt and v < goal and not firstJump then
-				local g2 = EG.seg(key, v, true, -1)
-				firstJump = { at = nextAt, t = total, x = g2 / give }
+			local g2 = (nextAt and v >= nextAt and v < goal) and EG.seg(key, v, dumb, chain)
+			if g2 and g2 ~= give then   -- (every step on the way that really changes the speed: a better area / dumbbell weight / chain)
+				local j = { at = nextAt, t = total, x = g2 / give, chain = key == "BT" and (EG.bestChainAt(v)) or nil }
+				jumps[#jumps + 1] = j
+				firstJump = firstJump or j
 			end
 		end
-		return total, firstJump
+		return total, firstJump, jumps
 	end
 	-- the gain of ONE tick for 1 point of (multiplier x Give): from your own measured speed (this stat first, else another stat,
 	-- each turned into "per tick" with its own tick time). Never measured yet = 1 (rough). Second result: true when it is rough.
@@ -7506,20 +7689,91 @@ do
 				t = "You already have " .. SPTS.fmt(calcGoal) .. "!"
 			else
 				local base, rough = SPTS.tickBase(st.key)
-				local total, jump = SPTS.walkTime(st.key, cur, calcGoal, mult * (base or 1))
+				local total, jump, jumps = SPTS.walkTime(st.key, cur, calcGoal, mult * (base or 1))
 				if not total then
 					t = "Can't calculate that."
 				else
 					local fin = os.date("*t", os.time() + math.floor(total))
 					t = ("%s -> %s at x%s: ~%s (around %02d:%02d)"):format(SPTS.fmt(cur), SPTS.fmt(calcGoal), SPTS.fmt(mult), duration(total), fin.hour, fin.min)
-					if jump then t = t .. ("  ·  next area at %s in %s, then x%s faster"):format(SPTS.fmt(jump.at), duration(jump.t), SPTS.fmt(jump.x)) end
+					if jump then
+						-- every step on the way (a dumbbell weight is named by its number)
+						local ROMAN = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X" }
+						local dumbNow = st.key == "FS"
+						local parts = {}
+						for i, jp in ipairs(jumps or { jump }) do
+							if i > 10 then parts[#parts + 1] = ("+%d more"):format(#jumps - 10) break end
+							local name = "next area"
+							if st.key == "BT" and jp.chain then   -- (the plan switches to a new chain here)
+								local prev = i > 1 and jumps[i - 1].chain or EG.bestChainAt(cur)
+								if jp.chain ~= prev then name = "Chain " .. (ROMAN[jp.chain] or jp.chain) end
+							end
+							if dumbNow then
+								for w, need in ipairs(SPTS.FIST_WEIGHTS or {}) do
+									if math.abs(need - jp.at) <= need * 0.01 then name = "Weight " .. (ROMAN[w] or w) end
+								end
+							end
+							parts[#parts + 1] = ("%s at %s in %s (x%s)"):format(name, SPTS.fmt(jp.at), duration(jp.t),
+								jp.x < 1000 and string.format("%.3g", jp.x) or SPTS.fmt(jp.x))
+						end
+						t = t .. "  ·  on the way: " .. table.concat(parts, ", ")
+					end
 					t = t .. ("  ·  tick %s"):format(st.key == "BT" and "0.72 s push-ups / 1.25 s areas" or (SPTS.TICK[st.key] .. " s"))
+					if st.key == "FS" then
+						local w = 0
+						for i, need in ipairs(SPTS.FIST_WEIGHTS or {}) do if cur >= need then w = i end end
+						t = t .. (w > 0 and ("  ·  best dumbbell for that Fist: Weight %s (auto)"):format(({ "I", "II", "III", "IV", "V", "VI", "VII" })[w] or w)
+							or "  ·  no dumbbell yet (Weight I needs 250T)")
+					elseif st.key == "BT" then
+						local n = EG.bestChainAt(cur)
+						t = t .. (n > 0 and ("  ·  fastest chain for that BT: Chain %s (auto)"):format(({ "I", "II", "III", "IV" })[n] or n)
+							or "  ·  no chain yet (Chain I needs 25T+)")
+					end
+					-- matched to the game? (your real gain per tick, measured)
+					local seen = SPTS.gainSeen[st.key]
+					local corr, rec, isSaved = EG.liveCorr(st.key)
+					if corr and rec then
+						t = t .. ("  ·  matched to your real gains%s: %s a tick every %.2f s (the model alone was x%s off)"):format(
+							isSaved and (" (saved, measured " .. duration(math.max(os.time() - (tonumber(rec.at) or os.time()), 0)) .. " ago)") or "",
+							SPTS.fmt(rec.gain), tonumber(rec.dt) or 0, string.format("%.3g", 1 / corr))
+					else
+						t = t .. "  ·  NOT matched yet: train this stat for a few seconds once - the hub remembers it after that (until then it's the model only)"
+					end
+					-- BREAKDOWN (Body Toughness): the model's base per tick, factor by factor, next to the game's real base
+					local realBT = st.key == "BT" and sptsStat("BT")
+					if realBT and seen and os.clock() - seen.at < 30 then
+						-- (the chain and area found from your gains: see EG.btActual)
+						local n, stepNow = EG.btActual()
+						local m = multOf("BT")
+						local gm, areaName, areaGive = nil, "?", 1
+						if n then
+							local step = 0
+							for _, a in ipairs(st.areas) do
+								if a.spot then step = step + 1 end
+								if step == stepNow then areaName, areaGive = a.spot or "push-ups", n > 0 and 2 ^ (step - 1) or a.give break end
+							end
+							if n > 0 then
+								local w = gi(EG.data().BT_Weight, n)
+								gm = type(w) == "table" and tonumber(w.GiveMulti)
+							end
+						end
+						n = n or 0
+						t = t .. ("  ·  BREAKDOWN - game base %s a tick = model: multiplier x%s · %s (x%s) · chain %s%s = %s"):format(
+							SPTS.fmt(seen.base), SPTS.fmt(m), areaName, SPTS.fmt(areaGive),
+							n > 0 and (({ "I", "II", "III", "IV" })[n] or n) or "none", gm and (" x" .. SPTS.fmt(gm)) or "",
+							SPTS.fmt(m * areaGive * (gm or 1)))
+					end
 					local _, gpct, gsrc = EG.gear(st.key)
 					if gpct then t = t .. ("  ·  gear +%s%% (%s)"):format(string.format("%.4g", gpct), gsrc)
 					elseif rough then t = t .. "  ·  rough: can't read your gear bonus yet" end
 				end
 			end
 			if calcResult._desc.Text ~= t then calcResult._desc.Text = t end
+			-- the full text in the console (F9) too, since the row cuts it off: when the BREAKDOWN part changes, max every 10 s
+			local bd = t:match("BREAKDOWN.*$")
+			if bd and bd ~= SPTS.lastBreakdown and os.clock() - (SPTS.lastBreakdownAt or -99) > 10 then
+				SPTS.lastBreakdown, SPTS.lastBreakdownAt = bd, os.clock()
+				print("[Sinstick Calculator] " .. t)
+			end
 		end
 		-- the Quest page (Main > Quest): the estimate of the current Main Quest
 		local qr = SPTS.questRows
