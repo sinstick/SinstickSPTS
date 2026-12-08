@@ -1,4 +1,4 @@
---// (1.41) =====================================================================================================
+--// (1.42) =====================================================================================================
 --// WORST Hub (Super Power Training Simulator)
 --//   * Home     : welcome line, PLAYER STATUS card (your 5 SPTS stats), 4 right-hand status cards, Discord card (Ping / FPS / Executor)
 --//   * Main     : Train (Main / Sub Train, BT Chain, Death Grind, Auto Train ...), Quest (Auto Quest, Auto Claim), Teleport
@@ -956,7 +956,7 @@ new("UIGradient", {
 end
 icon(window, "logo", "", 56, 52, 60) -- only shows if an image id is set
 
-local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.41</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
+local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.42</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
 titleLabel.Size = UDim2.fromOffset(1150, 41)   -- wider so the version tag fits
 SPTS.subtitle = label(window, SPECIAL_IDS[player.UserId] and "Special" or "Ultimate", 108, 72, 19, C.sub, Enum.Font.Gotham)   -- (Special users see "Special"; Hunt key users see the time left)
 
@@ -5880,6 +5880,24 @@ do
 			end
 			table.insert(cleanupHooks, steadyStop)
 
+			-- IN A JUMP AREA? Goes by where you REALLY are, not only by the spot's name: with the dumbbell (Fist Weight) the spot is
+			-- "where you are", so the name never matched and it never jumped, even standing in the 1M BT area.
+			-- The NEAREST training spot decides (the 1B / 100B / 10T BT rooms are only 18-42 studs apart: only 1B jumps), within its
+			-- leash (and the random-spot radius).
+			local function jumpAreaHere(hrp)
+				local cs = SPTS.currentSpot
+				if cs and JUMP_OK[cs.name] then return true end
+				if not hrp then return false end
+				local best, bestD
+				for _, list in pairs(SPTS.SPOTS) do
+					for _, sp in ipairs(list) do
+						local d = (hrp.Position - sp.cf.Position).Magnitude
+						if not bestD or d < bestD then best, bestD = sp, d end
+					end
+				end
+				if not (best and JUMP_OK[best.name]) then return false end
+				return bestD <= math.max(leashOf[best.cf] or SPOT_RADIUS, (SPTS.AROUND_RADIUS or 0) + 2)
+			end
 			local function startWiggle(my)
 				task.spawn(function()
 					local lastJump = 0
@@ -5920,8 +5938,7 @@ do
 							else
 								tap(Enum.KeyCode.W); tap(Enum.KeyCode.S)
 							end
-							local here = SPTS.currentSpot and SPTS.currentSpot.name
-							if os.clock() - lastJump >= JUMP_EVERY and JUMP_OK[here or ""] then
+							if os.clock() - lastJump >= JUMP_EVERY and jumpAreaHere(char:FindFirstChild("HumanoidRootPart")) then
 								lastJump = os.clock()
 								keyState(Enum.KeyCode.Space, true); task.wait(0.05); keyState(Enum.KeyCode.Space, false)
 							end
@@ -8085,10 +8102,14 @@ do
 		end
 		return need
 	end
+	-- TOTAL POWER LIMIT: REMOVED (Sinstick) - no NPC is skipped for your Total Power (the board's "Recommend" TP, the tested
+	-- minimums, Hidden's TP minimums). Only the damage tests (Too Tough, Hidden's 10% punch) still decide.
+	-- Set to true to bring the limit back.
+	local TP_LIMIT = false
 	-- why this NPC can't be hunted under the map right now (text), or nil
 	function UM.blocked(name)
 		local need, tp = UM.need(name), myTP()
-		if need and tp and tp < need then
+		if TP_LIMIT and need and tp and tp < need then   -- (Total Power limit: off, see TP_LIMIT)
 			return ("needs %s Total Power (you have %s)"):format(SPTS.fmt(need), SPTS.fmt(tp))
 		end
 		local f = UM.fail[name]
@@ -8113,6 +8134,7 @@ do
 		end
 	end
 	local function impossible(name)
+		if not TP_LIMIT then return false end
 		if UM.name(name) then return false end
 		local own = TARGET_BY[name]
 		if own and own.needBT then   -- this NPC has its own tested minimum (Gangster: 16B Body + 10B Fist)
