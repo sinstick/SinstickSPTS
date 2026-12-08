@@ -1,4 +1,4 @@
---// (1.42) =====================================================================================================
+--// (1.42(1)) =====================================================================================================
 --// WORST Hub (Super Power Training Simulator)
 --//   * Home     : welcome line, PLAYER STATUS card (your 5 SPTS stats), 4 right-hand status cards, Discord card (Ping / FPS / Executor)
 --//   * Main     : Train (Main / Sub Train, BT Chain, Death Grind, Auto Train ...), Quest (Auto Quest, Auto Claim), Teleport
@@ -8112,7 +8112,7 @@ do
 		if TP_LIMIT and need and tp and tp < need then   -- (Total Power limit: off, see TP_LIMIT)
 			return ("needs %s Total Power (you have %s)"):format(SPTS.fmt(need), SPTS.fmt(tp))
 		end
-		local f = UM.fail[name]
+		local f = TP_LIMIT and UM.fail[name]   -- (Sinstick: the 10% punch no longer blocks - you are safe under the map anyway)
 		if f then
 			local fs = sptsStat("FS")
 			if fs and fs >= f.needFS then
@@ -8128,7 +8128,8 @@ do
 	function UM.apply()
 		for _, t in ipairs(TARGETS) do
 			if t.cfUnder then
-				local want = (UM.on() and UM.ok[t.name]) and t.cfUnder or t.cfNormal
+				-- (Sinstick: Hidden ON = under the map right away - no first fight at the normal spot, where they can kill you)
+				local want = UM.on() and t.cfUnder or t.cfNormal
 				if t.cf ~= want then t.cf = want end
 			end
 		end
@@ -8265,7 +8266,7 @@ do
 	fightable = function(name)
 		local t = TARGET_BY[name]
 		if not t then return false end
-		if UM.on() then return UM.need(name) ~= nil and not UM.blocked(name) end   -- Under the Map: its own rules
+		if UM.on() then return (not TP_LIMIT or UM.need(name) ~= nil) and not UM.blocked(name) end   -- Under the Map: its own rules
 		if #t.names > 1 then   -- "Rogue + Slayer": both of them must be fightable
 			for _, part in ipairs(t.names) do if not fightable(partName(part)) then return false end end
 			return not locked(name) and not tooTough(name)
@@ -8317,7 +8318,7 @@ do
 		local ri, si = table.find(order, "Rogue"), table.find(order, "Slayer")
 		if ri and si then table.insert(order, math.min(ri, si), "Rogue + Slayer") end
 		for _, n in ipairs(order) do
-			if TARGET_BY[n] and UM.need(n) and not UM.blocked(n) then return TARGET_BY[n] end
+			if TARGET_BY[n] and (not TP_LIMIT or UM.need(n)) and not UM.blocked(n) then return TARGET_BY[n] end
 		end
 		return nil
 	end
@@ -8539,7 +8540,8 @@ do
 				end
 			end
 			local function newVisit() lastPunch, pullChecked, quickFailed, quickAt, quickUsed, quickLogged, dmgPunch = nil, false, false, nil, false, false, nil end
-			local function pulling() return SPTS.pullEnemies == true end
+			-- (Hidden ON = ALWAYS pulled: you are ~125 studs under the NPCs, a punch at where they really stand can't reach them)
+			local function pulling() return SPTS.pullEnemies == true or UM.on() end
 			local function quickOn()
 				if not (QUICK_ON and pulling() and not quickFailed and dmgPerFS and target) then return false end
 				local mh, fs = maxHpSeen[target.name], sptsStat("FS")
@@ -8893,13 +8895,11 @@ do
 									UM.apply()
 									SPTS.log("hunt", ("Under the Map: one punch took %d%% of %s's HP - hunting it from under the map now"):format(math.floor(best * 100), up.name))
 								elseif best > 0 or (UM.zero[up.name] or 0) >= 3 then
-									local need = (best > 0) and fs * (UM.PCT / best) * 1.05 or fs * RETEST_GROWTH
-									need = math.max(need, fs * 1.05)
-									UM.fail[up.name], UM.zero[up.name] = { fs = fs, needFS = need, at = os.time() }, nil
+									-- (Sinstick: under 10% no longer sends you to train - it keeps fighting from under the map, just slower)
+									UM.ok[up.name], UM.fail[up.name], UM.zero[up.name] = { fs = fs, at = os.time(), pct = best }, nil, nil
 									UM.save()
-									cache = nil
-									SPTS.log("hunt", ("Under the Map: one punch took only %d%% of %s's HP (needs 10%%) - back at %s Fist (you have %s), training meanwhile"):format(
-										math.floor(best * 100), up.name, SPTS.fmt(need), SPTS.fmt(fs)))
+									SPTS.log("hunt", ("Under the Map: one punch takes %d%% of %s's HP - fighting it from under the map anyway (slower)"):format(
+										math.floor(best * 100), up.name))
 								else
 									UM.zero[up.name] = (UM.zero[up.name] or 0) + 1   -- (no damage at all: the punch may not have landed, tries again)
 								end
@@ -9557,7 +9557,7 @@ do
 	SPTS.pullRow = pullRow
 	local dontDieRow = {
 		type = "toggle", name = "Hidden", icon = "🕳", default = false,
-		desc = "Special only (the accounts in SPECIAL_IDS). ON: every NPC is hunted from a spot under the map (they spawn but can't hit you). Needs the minimum Total Power (Rogue 20Qi, the others their recommended), then ONE punch at the normal spot must take 10% of their HP, else it trains until your Fist is enough.",
+		desc = "Special only (the accounts in SPECIAL_IDS). ON: every NPC is hunted from a spot under the map right away (they spawn but can't hit you) and is always PULLED down to you (Pull enemies is used automatically - the ban risk that comes with it applies). No Total Power minimum, no test fight at the normal spot.",
 		callback = function(v)
 			SPTS.dontDie = v == true and SPTS.UM_OK == true
 			UM.apply()
