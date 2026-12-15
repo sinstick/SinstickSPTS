@@ -7611,14 +7611,66 @@ do
 			if blocked then return {}, "the Main Quest has Move/Jump/Defeat parts, so its reward is not counted" end
 			return { { kind = "Main", t = (not unknown) and total or nil, reward = reward } }, noRead and "some Main rewards can't be read" or nil
 		end
+		-- DAILY / WEEKLY: every quest not claimed yet (the button says "Done" once claimed)
+		--   finished = its reward counts right away (any kind, Movement / Jump too)
+		--   not finished = Fist / Body / Psychic only (the others have no time estimate), when its time can be worked out
 		local out = {}
 		for _, q in ipairs(list) do
 			local key = q.mode and QUEST_KEY[q.mode]
-			if not q.done and not q.claimed and key and q.cur and q.goal then
-				out[#out + 1] = { kind = kind, t = (SPTS.estimateTick(key, q.cur, q.goal)), reward = SPTS.parse(q.reward) }
+			if not q.claimed then
+				if q.done then
+					out[#out + 1] = { kind = kind, name = q.name, t = 0, reward = SPTS.parse(q.reward) }
+				elseif key and q.cur and q.goal then
+					out[#out + 1] = { kind = kind, name = q.name, t = (SPTS.estimateTick(key, q.cur, q.goal)), reward = SPTS.parse(q.reward) }
+				end
 			end
 		end
-		return out
+		-- the panel's "Reset in : 22h 56m" / "0d 22h 55m": a quest that would finish after the reset doesn't pay
+		local resetIn
+		pcall(function()
+			local pg = player:FindFirstChild("PlayerGui")
+			local sg = pg and pg:FindFirstChild("ScreenGui")
+			local f = sg and sg:FindFirstChild(kind .. "QuestFrame")   -- (DailyQuestFrame / WeeklyQuestFrame)
+			for _, o in ipairs({ f }) do
+				for _, l in ipairs(o and o:GetDescendants() or {}) do
+					if (l:IsA("TextLabel") or l:IsA("TextButton")) and l.Text:lower():find("reset in", 1, true) then
+						local txt = l.Text:lower():match("reset in%s*:?%s*(.+)$")
+						local sec, found = 0, false
+						for n, u in (txt or ""):gmatch("([%d%.]+)%s*(%a*)") do
+							local v = tonumber(n)
+							if v then
+								local c = u:sub(1, 1)
+								sec = sec + v * ((c == "d" and 86400) or (c == "h" and 3600) or (c == "s" and 1) or 60)
+								found = true
+							end
+						end
+						if found then resetIn = sec break end
+					end
+				end
+			end
+		end)
+		return out, nil, nil, resetIn
+	end
+	-- VIP (bought for a week / month / 3 months): Daily and Weekly quest rewards are doubled.
+	-- Read from the game's own player data (ClientPlrData.Inventory.Vip). Returns true / false, or nil = can't tell.
+	function SPTS.hasVip()
+		local d
+		pcall(function() local g = getrenv and getrenv()._G d = g and g.ClientPlrData end)
+		if not d then pcall(function() d = _G.ClientPlrData end) end
+		local inv = type(d) == "table" and d.Inventory
+		if type(inv) ~= "table" then return nil end
+		local v = inv.Vip
+		if v == nil then return false end
+		if type(v) == "boolean" then return v end
+		local now = os.time()
+		if type(v) == "number" then return v > now end   -- (an end time)
+		if type(v) ~= "table" then return nil end
+		for k, x in pairs(v) do
+			local kl = tostring(k):lower()
+			if type(x) == "boolean" and x and (kl:find("own") or kl:find("activ") or kl:find("vip") or kl:find("enabl") or kl:find("has")) then return true end
+			if type(x) == "number" and x > now and x < now + 400 * 86400 then return true end   -- (an end time still to come: active)
+		end
+		return false
 	end
 	-- two texts: the summary line and the list of parts
 	function SPTS.questEstimateText()
@@ -7746,30 +7798,46 @@ do
 			TK.apply()
 			local t
 			if st.tokens then
-				-- TOKENS: 500 every minute (pure AFK) + (ADAPTIVE Calculator only) the Main / Daily quest rewards, each added when
+				-- TOKENS: 500 every minute (pure AFK) + (ADAPTIVE Calculator only) the Main / Daily / Weekly quest rewards, each added when
 				-- its part would be finished. "Calculator" (Adaptive off) = only the minutes.
 				local rate = TK.perMin / 60
 				local tcur = TK.have or (SPTS.getTokens and SPTS.getTokens())
 				local events, note = {}, "quests not included (Adaptive off: AFK only)"
 				if SPTS.calcAdaptive ~= false then
 					local cum, unk, why, warns, items = 0, 0, nil, {}, {}
-					for _, kind in ipairs({ "Main", "Daily" }) do
-						local parts, reason, warn = SPTS.questParts(kind)
-						if not parts then why = reason break end
-						if warn then warns[#warns + 1] = warn end
-						for _, pt in ipairs(parts) do
-							if pt.t then
-								cum = cum + pt.t
-								if pt.reward and pt.reward > 0 then
-									events[#events + 1] = { cum, pt.reward }
-									items[#items + 1] = ("%s +%s at %s"):format(pt.kind, SPTS.fmt(pt.reward), duration(cum))
-								end
-							else unk = unk + 1 end
+					local vip = SPTS.hasVip()
+					local vipX = vip and 2 or 1
+					for _, kind in ipairs({ "Main", "Daily", "Weekly" }) do
+						local parts, reason, warn, resetIn = SPTS.questParts(kind)
+						if not parts then
+							if kind == "Main" then why = reason break end   -- (Main panel missing / Auto Kill on: nothing counted)
+							warns[#warns + 1] = reason
+						else
+							if warn then warns[#warns + 1] = warn end
+							local late = 0
+							for _, pt in ipairs(parts) do
+								if pt.t then
+									local rw = pt.reward and pt.reward > 0 and pt.reward * (kind == "Main" and 1 or vipX)
+									if resetIn and cum + pt.t > resetIn then
+										if rw then late = late + 1 end   -- (would finish after this panel resets: no reward - and not trained)
+									else
+										cum = cum + pt.t
+										if rw then
+											events[#events + 1] = { cum, rw }
+											items[#items + 1] = ("%s +%s %s"):format(kind, SPTS.fmt(rw), pt.t == 0 and "now (ready to claim)" or ("at " .. duration(cum)))
+										end
+									end
+								else unk = unk + 1 end
+							end
+							if late > 0 then warns[#warns + 1] = ("%d %s quest(s) would finish after its reset"):format(late, kind) end
 						end
 					end
+					table.sort(events, function(a, b) return a[1] < b[1] end)
+					local vipText = vip == true and "VIP: Daily / Weekly rewards x2" or (vip == false and "no VIP" or "VIP: can't tell (not doubled)")
 					note = why and (why .. ", so quest rewards are not counted") or
-						((#items > 0 and table.concat(items, ", ") or "no quest rewards to add") ..
-							(unk > 0 and (", " .. unk .. " part(s) can't be worked out") or "") .. (#warns > 0 and (" (" .. table.concat(warns, "; ") .. ")") or ""))
+						((#items > 0 and table.concat(items, ", ") or "no quest rewards left to add") ..
+							(unk > 0 and (", " .. unk .. " part(s) can't be worked out") or "") .. (#warns > 0 and (" (" .. table.concat(warns, "; ") .. ")") or "")
+							.. "  ·  " .. vipText)
 				end
 				local function tokensAt(sec)
 					local v = tcur + rate * sec
