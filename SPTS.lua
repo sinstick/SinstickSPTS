@@ -452,11 +452,32 @@ function SPTS.bestChain()
 	end
 	return best
 end
+-- the HIGHEST chain your BT is enough for (what you can wear), 0 = none
+function SPTS.topChain()
+	local bt = sptsStat("BT")
+	if not (bt and SPTS.CHAIN_REAL) then return 0 end
+	local top = 0
+	for n, t in ipairs(SPTS.CHAIN_REAL) do
+		local first = t["100 BT area"]
+		if first and bt >= math.max(SPTS.deathGrind and first or first * SPTS.SAFE_X, SPTS.CHAIN_MIN) then top = n end
+	end
+	return top
+end
+SPTS.chainPick = nil   -- the Chain row: nil = Auto (the fastest), else 1..4
+-- the chain in use: your pick (never above what you can wear), else Auto's
+function SPTS.chainInUse()
+	if SPTS.chainPick then
+		local top = SPTS.topChain()
+		if top >= 1 then return math.min(SPTS.chainPick, top) end
+		return 0
+	end
+	return SPTS.bestChain()
+end
 function SPTS.chainActive(mode)
 	do
-		-- "Body Chains": the highest chain your BT is enough for (same rule as below), no chain under Chain 1
+		-- "Body Chains": the chain in use (the Chain row: Auto = the fastest your BT allows, or your pick), no chain under Chain 1
 		if not ((mode or SPTS.mainTrain) == "Body Toughness" and SPTS.bodyChains) then return false end
-		local best = SPTS.bestChain()
+		local best = SPTS.chainInUse()
 		if best == 0 then return false end
 		SPTS.chain = best
 		return true
@@ -4581,6 +4602,57 @@ do
 			SPTS.wakeEquip = true
 		end,
 	}
+	-- DROPDOWN "Chain" (only while Main Train = Body Chains, slides in under Main Train): Auto = the fastest chain your BT allows
+	-- (as before); Chain I..IV = that one (the ones you can't wear yet are grey). Colours + pictures like the Weight row.
+	local CHAIN_PICKS = { "Auto", "Chain I", "Chain II", "Chain III", "Chain IV" }
+	local CHAIN_ASPECT = { 1.83, 1.06, 0.83, 1.61 }   -- (the pictures' width / height)
+	local chainEntry2 = {
+		type = "dropdown", name = "Chain", icon = GAME_ICONS.chain, options = CHAIN_PICKS, default = "Auto", width = 260,
+		desc = "Which chain you wear. Auto = the fastest one your Body Toughness allows.",
+		isDim = function(opt) return opt == "Auto" end,
+		isDisabled = function(opt)
+			local k = table.find(CHAIN_PICKS, opt)
+			return k ~= nil and k > 1 and (k - 1) > (SPTS.topChain and SPTS.topChain() or 4)
+		end,
+		textFx = function(lab, opt) if SPTS.dumbbellTextFx then SPTS.dumbbellTextFx(lab, opt) end end,
+		inlineIcon = function(opt)
+			local k = table.find(CHAIN_PICKS, opt)
+			if not k or k == 1 then return nil end   -- (Auto: no picture)
+			local n = k - 1
+			local icons = SPTS.tpIcons or {}
+			-- (they GROW with the chain: I the smallest, IV the biggest)
+			return icons["c" .. n] or GAME_ICONS.chain, opt, math.floor(-5 + (n - 1) * 4 + 0.5), CHAIN_ASPECT[n]
+		end,
+		callback = function(opt)
+			local k = table.find(CHAIN_PICKS, opt)
+			SPTS.chainPick = (k and k > 1) and (k - 1) or nil
+			SPTS.chainSent = nil   -- (puts the new chain on)
+			SPTS.spotCap["Body Toughness"] = nil
+		end,
+	}
+	task.spawn(function()
+		local ROM = { "I", "II", "III", "IV" }
+		while alive do
+			local d = chainEntry2._desc
+			if d and d.Parent then
+				local function glowName(n)
+					local c = SPTS.chainGlow and SPTS.chainGlow(n)
+					local name = "Chain " .. ROM[n]
+					if c then name = ('<font color="rgb(%d,%d,%d)">%s</font>'):format(math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255), name) end
+					return name
+				end
+				local t
+				if SPTS.chainPick then
+					t = "Selected: " .. glowName(SPTS.chainPick)
+				else
+					local n = SPTS.bestChain and SPTS.bestChain() or 0
+					t = n >= 1 and ("Selected: Auto, Training: " .. glowName(n)) or "Selected: Auto, Training: no chain yet (Chain I needs 25T Body Toughness)"
+				end
+				if d.Text ~= t then d.Text = t end
+			end
+			task.wait(1)
+		end
+	end)
 	-- the Weight row's text: "Selected: Auto, Training: Weight V" (the weight really lifted, in its colour)
 	task.spawn(function()
 		local ROM = { "I", "II", "III", "IV", "V", "VI", "VII" }
@@ -4642,6 +4714,7 @@ do
 	local function showSub(show, animate)
 		if subEntry._row then subShown = show end
 		slideRow(weightEntry, SPTS.mainShown == "Dumbbells", animate)
+		slideRow(chainEntry2, SPTS.mainShown == "Body Chains", animate)
 		slideRow(subEntry, show, animate)
 		slideRow(grindEntry, SPTS.mainTrain == "Body Toughness", animate)
 		slideRow(restEntry, SPTS.mainTrain == "Body Toughness", animate)
@@ -6304,6 +6377,7 @@ do
 	trainEntries[4], trainEntries[6] = trainEntries[6], trainEntries[4]
 	local mainEntry, autoEntry = trainEntries[1], trainEntries[4]   -- (index 4 = Auto Train after the swap above)
 	table.insert(trainEntries, 2, weightEntry)   -- (Weight: right under Main Train, above Sub Train)
+	table.insert(trainEntries, 3, chainEntry2)   -- (Chain: the same place, for Body Chains - only one of the two shows)
 	------------------------------------------------------------------ QUEST page: Auto Quest
 	-- Reads the game's quest panels (PlayerGui.ScreenGui.<Panel>.MaxFrame1..20 -> QuestTxt / ProgTxt / RewardTxt) and trains
 	-- the unfinished "Train <stat>" quests by driving Main Train + Auto Train.
@@ -6867,12 +6941,13 @@ do
 	SPTS.tpIcons = { bt = GAME_ICONS.bt, fs = GAME_ICONS.fist, pp = GAME_ICONS.pp, ms = GAME_ICONS.ms, jf = GAME_ICONS.arm,
 		db = GAME_ICONS.dumbbell, ch = GAME_ICONS.chain }
 	for k = 1, 7 do SPTS.tpIcons["w" .. k] = GAME_ICONS.dumbbell end   -- (the 7 dumbbell weights: assets/w1_icon.png .. w7_icon.png)
+	for k = 1, 4 do SPTS.tpIcons["c" .. k] = GAME_ICONS.chain end      -- (the 4 body chains: assets/c1_icon.png .. c4_icon.png)
 	SPTS.btIcon = GAME_ICONS.bt
 	task.spawn(function()
 		local getAsset = getcustomasset or getsynasset
 		if not (hasFiles and getAsset) then return end
 		local base = (tostring(SPTS.SCRIPT_URL or "")):gsub("[^/]+$", "")
-		for _, k in ipairs({ "bt", "fs", "pp", "ms", "jf", "db", "ch", "w1", "w2", "w3", "w4", "w5", "w6", "w7" }) do
+		for _, k in ipairs({ "bt", "fs", "pp", "ms", "jf", "db", "ch", "w1", "w2", "w3", "w4", "w5", "w6", "w7", "c1", "c2", "c3", "c4" }) do
 			pcall(function()
 				local path = STORE_DIR .. "/" .. k .. "_icon.png"
 				if not isfile(path) then
@@ -11726,8 +11801,20 @@ local function weightOfText(text)
 	local r = text:match("^Weight (%u+)$")
 	if r then for i, v in ipairs(WEIGHT_ROMAN) do if v == r then return i end end end
 	if text == "Dumbbells" then return "inUse" end   -- (Auto: plain grey, no colours)
+	local c = text:match("^Chain (%u+)$")
+	if c then for i, v in ipairs(WEIGHT_ROMAN) do if v == c and i <= 4 then return "c" .. i end end end
+	if text == "Body Chains" then return "cUse" end
 	return nil
 end
+-- BODY CHAINS: the same idea - the later the chain, the brighter, more colourful and faster. Colours from the chains in-game:
+--   I iron chain + white light, II orange fire chains, III neon green + yellow bars, IV dark chains + purple / magenta beams
+local CHAIN_FX = {
+	{ speed = 0.12, glowT = 0.80, glow = Color3.fromRGB(255, 235, 230), cols = { Color3.fromRGB(220, 218, 225), Color3.fromRGB(195, 193, 205), Color3.fromRGB(245, 235, 235) } },
+	{ speed = 0.25, glowT = 0.65, glow = Color3.fromRGB(255, 140, 40), cols = { Color3.fromRGB(255, 175, 60), Color3.fromRGB(255, 120, 30), Color3.fromRGB(255, 215, 120), Color3.fromRGB(255, 150, 45) } },
+	{ speed = 0.40, glowT = 0.50, glow = Color3.fromRGB(60, 255, 60), cols = { Color3.fromRGB(90, 255, 90), Color3.fromRGB(205, 255, 60), Color3.fromRGB(40, 235, 95), Color3.fromRGB(245, 255, 120) } },
+	{ speed = 0.56, glowT = 0.35, glow = Color3.fromRGB(200, 60, 255), cols = { Color3.fromRGB(195, 85, 255), Color3.fromRGB(255, 65, 225), Color3.fromRGB(145, 105, 255), Color3.fromRGB(235, 145, 255), Color3.fromRGB(125, 70, 255) } },
+}
+function SPTS.chainGlow(n) local fx = CHAIN_FX[n] return fx and fx.glow or nil end
 local dumbIdx, dumbIdxAt, dumbLoop = 0, -1, false
 local function dumbColor(pal, x)   -- the palette as a loop: x in [0, 1)
 	local n = #pal
@@ -11757,15 +11844,34 @@ local function dumbStep()
 		end
 		return seqs[n]
 	end
+	local seqsC = {}
+	local function seqOfC(n)
+		if not seqsC[n] then
+			local fx = CHAIN_FX[n]
+			local shift = (os.clock() * fx.speed) % 1
+			local kp = {}
+			for i = 0, 8 do
+				local p = i / 8
+				kp[#kp + 1] = ColorSequenceKeypoint.new(p, dumbColor(fx.cols, p - shift))
+			end
+			seqsC[n] = ColorSequence.new(kp)
+		end
+		return seqsC[n]
+	end
+	local chainUse = (SPTS.chainInUse and SPTS.chainInUse()) or 0
 	for lab, d in pairs(dumbLabels) do
 		if lab.Parent and d.grad.Parent then
-			local n = (d.which == "inUse") and inUse or d.which
-			local on = type(n) == "number" and n >= 1 and n <= #DUMB_FX
+			local FX, n = DUMB_FX, nil
+			if d.which == "inUse" then n = inUse
+			elseif d.which == "cUse" then FX, n = CHAIN_FX, chainUse
+			elseif type(d.which) == "string" and d.which:sub(1, 1) == "c" then FX, n = CHAIN_FX, tonumber(d.which:sub(2))
+			else n = d.which end
+			local on = type(n) == "number" and n >= 1 and n <= #FX
 			if on then
 				if lab.TextColor3 ~= Color3.new(1, 1, 1) then lab.TextColor3 = Color3.new(1, 1, 1) end   -- (the gradient multiplies the text colour: white = the real colours)
-				d.grad.Color = seqOf(n)
-				d.stroke.Color = DUMB_FX[n].glow
-				d.stroke.Transparency = DUMB_FX[n].glowT
+				d.grad.Color = (FX == DUMB_FX) and seqOf(n) or seqOfC(n)
+				d.stroke.Color = FX[n].glow
+				d.stroke.Transparency = FX[n].glowT
 			end
 			d.stroke.Enabled = on
 			d.grad.Enabled = on
