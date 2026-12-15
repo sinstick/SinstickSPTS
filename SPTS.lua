@@ -429,6 +429,14 @@ end
 function SPTS.bestChain()
 	local bt = sptsStat("BT")
 	if not (bt and SPTS.CHAIN_REAL) then return 0 end
+	-- the FASTEST chain, not just the highest: a new chain starts in its first area (100 BT area), which can be slower than the
+	-- chain before it in a high area. Same rule as the Calculator (EG.bestChainAt: the chain's strength from the game's data x
+	-- 2 per area). Falls back to the highest chain when the game's chain data can't be read.
+	local est = SPTS.est
+	if est and est.bestChainAt then
+		local ok, n = pcall(est.bestChainAt, bt)
+		if ok and type(n) == "number" and n > 0 then return n end
+	end
 	local best = 0
 	for n, t in ipairs(SPTS.CHAIN_REAL) do
 		local first = t["100 BT area"]
