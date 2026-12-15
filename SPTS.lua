@@ -6013,13 +6013,17 @@ do
 							elseif farAway then
 								task.wait(0.3)
 							elseif along > STEER then
-								tap(Enum.KeyCode.S)          -- too far forward: step back only
-							elseif along < -STEER then
-								tap(Enum.KeyCode.W)          -- too far back: step forward only
+								tap(Enum.KeyCode.S); tap(Enum.KeyCode.S)   -- too far forward: step back only (2 taps: the same amount of moving
+							elseif along < -STEER then                    --  every round, so the Movement Speed gain stays steady)
+								tap(Enum.KeyCode.W); tap(Enum.KeyCode.W)   -- too far back: step forward only
 							else
 								tap(Enum.KeyCode.W); tap(Enum.KeyCode.S)
 							end
-							if os.clock() - lastJump >= JUMP_EVERY and jumpAreaHere(char:FindFirstChild("HumanoidRootPart")) then
+							-- ONLY FROM THE GROUND: a Space press while you are still in the air (landed on something, a box / ledge, and
+							-- slipping off) is the game's "start flying" - so it jumps only when your feet are on something
+							local onGround = hum.FloorMaterial ~= Enum.Material.Air
+								and hum:GetState() ~= Enum.HumanoidStateType.Freefall and hum:GetState() ~= Enum.HumanoidStateType.Jumping
+							if onGround and os.clock() - lastJump >= JUMP_EVERY and jumpAreaHere(char:FindFirstChild("HumanoidRootPart")) then
 								lastJump = os.clock()
 								keyState(Enum.KeyCode.Space, true); task.wait(0.05); keyState(Enum.KeyCode.Space, false)
 							end
