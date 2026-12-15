@@ -7758,10 +7758,32 @@ do
 			at = RESET.at.Weekly
 			while at - 86400 > now do at = at - 86400 end   -- (whole days off: the next Daily reset)
 		end
+		-- NEVER SEEN (no timer read yet, none saved): worked out from the game's reset rule, checked in-game -
+		--   Daily  = every day at 05:00 UTC (9 PM Pacific)
+		--   Weekly = the Daily reset that falls on a Wednesday (UTC) = Tuesday 9 PM Pacific
+		-- (the game's own timer replaces this as soon as it is seen)
+		RESET.guess = RESET.guess or {}
+		RESET.guess[kind] = nil
+		if not at then
+			local daily = RESET.at.Daily
+			if not daily then
+				daily = now - (now % 86400) + 5 * 3600
+				while daily <= now do daily = daily + 86400 end
+			end
+			at = daily
+			if kind == "Weekly" then
+				for _ = 1, 7 do
+					local okD, t = pcall(os.date, "!*t", at)
+					if okD and type(t) == "table" and t.wday == 4 then break end   -- (wday 4 = Wednesday)
+					at = at + 86400
+				end
+			end
+			RESET.guess[kind] = true
+		end
 		if not at then return nil end
 		local period = kind == "Weekly" and 7 * 86400 or 86400
 		while at <= now do at = at + period end
-		return at - now
+		return at - now, RESET.guess[kind] == true
 	end
 	-- VIP (bought for a week / month / 3 months): Daily and Weekly quest rewards are doubled.
 	-- Read from the game's own player data (ClientPlrData.Inventory.Vip = { HaveVip, TimeLeft }). Returns true / false, or nil = can't tell.
@@ -7919,6 +7941,7 @@ do
 					local vipX = vip and 2 or 1
 					for _, kind in ipairs({ "Main", "Daily", "Weekly" }) do
 						local parts, reason, warn, resetIn, full = SPTS.questParts(kind)
+						local guessed = kind ~= "Main" and select(2, SPTS.questResetIn(kind)) == true
 						if not parts then
 							if kind == "Main" then why = reason break end   -- (Main panel missing / Auto Kill on: nothing counted)
 							warns[#warns + 1] = reason
@@ -7956,7 +7979,8 @@ do
 									events[#events + 1] = { tt, each }
 									n = n + 1
 								end
-								resets[#resets + 1] = ("every %s reset +%s (next in %s)"):format(kind, SPTS.fmt(each), duration(resetIn))
+								resets[#resets + 1] = ("every %s reset +%s (next in %s%s)"):format(kind, SPTS.fmt(each), duration(resetIn),
+									guessed and ", from the usual reset time" or "")
 							elseif period and not resetIn then
 								warns[#warns + 1] = "can't read the " .. kind .. " reset timer, so future " .. kind .. " resets are not counted"
 							end
