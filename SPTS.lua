@@ -6673,24 +6673,64 @@ do
 
 	------------------------------------------------------------------ TELEPORT page: go to any training spot
 	-- The list is built from SPTS.SPOTS (every Body Toughness / Fist / Psychic area + the Movement Speed / Jump Power spots).
-	local TP_ORDER = { "Body Toughness", "Fist", "Psychic", "Movement Speed", "Jump Power" }
-	local tpOptions, tpCF = { "Gym" }, {
-		Gym = CFrame.new(-484.4190979003906, 249.15744018554688, 1406.144775390625, -0.9997267127037048, -4.207565129643598e-10, 0.023377571254968643, -1.6537321512188896e-10, 1, 1.0926219928819592e-08, -0.023377571254968643, 1.0919367632311605e-08, -0.9997267127037048),
+	local TP_ORDER = { "Movement Speed", "Jump Power", "Body Toughness", "Fist", "Psychic" }
+	-- the names shown in this list (the hub's own spot names stay the same everywhere else). Body Toughness areas show the
+	-- game's Body Toughness icon after their number: ICON_GAP is the room left for it.
+	local ICON_GAP = "     "
+	local TP_NAME = {
+		["Movement Speed spot"] = "Treadmill (MS)", ["Jump Power spot"] = "Trampoline (JF)",
+		["100 BT area"] = { "Ice Bath (100 ", ")" }, ["10K BT area"] = { "Fire Bath (10K ", ")" },
+		["100K BT area (Igloo)"] = { "Iceberg (100K ", ")" }, ["1M BT area"] = { "Tornado (1M ", ")" },
+		["10M BT area"] = { "Volcano (10M ", ")" }, ["1B BT area"] = { "Hell Fire Pit (1B ", ")" },
+		["100B BT area"] = { "Green Acid Pool (100B ", ")" }, ["10T BT area"] = { "Red Acid Pool (10T ", ")" },
 	}
+	local tpOptions, tpCF, tpIconAt = {}, {}, {}
 	for _, mode in ipairs(TP_ORDER) do
 		for _, sp in ipairs(SPTS.SPOTS[mode] or {}) do
-			if not tpCF[sp.name] then
-				tpOptions[#tpOptions + 1] = sp.name
-				tpCF[sp.name] = sp.cf
+			local nm = TP_NAME[sp.name]
+			local shown = sp.name
+			if type(nm) == "table" then
+				shown = nm[1] .. ICON_GAP .. nm[2]
+				tpIconAt[shown] = nm[1]
+			elseif nm then
+				shown = nm
+			end
+			if not tpCF[shown] then
+				tpOptions[#tpOptions + 1] = shown
+				tpCF[shown] = sp.cf
 			end
 		end
 	end
+	-- the icon: YOUR picture (assets/bt_icon.png in the repo, downloaded once into the hub's folder, needs writefile +
+	-- getcustomasset), else the game's own Body Toughness icon
+	SPTS.btIcon = GAME_ICONS.bt
+	task.spawn(function()
+		local getAsset = getcustomasset or getsynasset
+		if not (hasFiles and getAsset) then return end
+		local path = STORE_DIR .. "/bt_icon.png"
+		pcall(function()
+			if not isfile(path) then
+				local base = (tostring(SPTS.SCRIPT_URL or "")):gsub("[^/]+$", "")
+				local ok, data = pcall(function() return game:HttpGet(base .. "assets/bt_icon.png") end)
+				if ok and type(data) == "string" and data:sub(2, 4) == "PNG" then writefile(path, data) end
+			end
+			if isfile(path) then
+				local okA, id = pcall(getAsset, path)
+				if okA and type(id) == "string" and id ~= "" then SPTS.btIcon = id end
+			end
+		end)
+	end)
 	local tpChoice = tpOptions[1]
 	local teleportEntries = {
 		{
 			-- DROPDOWN "Location": every training spot
-			type = "dropdown", name = "Location", icon = "📍", options = tpOptions, default = tpChoice, width = 260,
+			type = "dropdown", name = "Location", icon = "📍", options = tpOptions, default = tpChoice, width = 300,
 			desc = "Pick a training spot (type in the search box to find one fast).",
+			inlineIcon = function(opt)
+				local at = tpIconAt[opt]
+				if at then return SPTS.btIcon, at end
+				return nil
+			end,
 			callback = function(opt) tpChoice = opt end,
 		},
 		{
@@ -12105,6 +12145,35 @@ local function buildDropdown(row, entry)
 		Text = tostring(current), TextColor3 = C.text, TextSize = 16, Font = Enum.Font.Gotham,
 		TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
 	}, btn)
+	-- INLINE ICON: entry.inlineIcon(option) -> image, the text in front of it. The picture sits in the gap of spaces the
+	-- option leaves for it ("Ice Bath (100     )"), and fades / slides with its text.
+	local function inlineIcon(lab, text)
+		local old = lab:FindFirstChild("InlineIcon")
+		local img, prefix
+		if entry.inlineIcon then
+			local ok, a, b = pcall(entry.inlineIcon, text)
+			if ok then img, prefix = a, b end
+		end
+		if not (img and prefix) then
+			if old then old:Destroy() end
+			return
+		end
+		local okX, sz = pcall(function()
+			return game:GetService("TextService"):GetTextSize(prefix, lab.TextSize, lab.Font, Vector2.new(10000, 100))
+		end)
+		local ic = old or new("ImageLabel", {
+			Name = "InlineIcon", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), ScaleType = Enum.ScaleType.Fit,
+		}, lab)
+		ic.ZIndex = lab.ZIndex
+		ic.Image = img
+		ic.Size = UDim2.fromOffset(lab.TextSize + 2, lab.TextSize + 2)
+		ic.Position = UDim2.new(0, okX and sz.X or 0, 0.5, 0)
+		ic.ImageTransparency = lab.TextTransparency
+		if not old then
+			lab:GetPropertyChangedSignal("TextTransparency"):Connect(function() ic.ImageTransparency = lab.TextTransparency end)
+		end
+	end
+	inlineIcon(txt, current)
 
 	local CHEV_REST = UDim2.new(1, -22, 0.5, 0)
 	local chev = new("Frame", {
@@ -12140,6 +12209,7 @@ local function buildDropdown(row, entry)
 	-- the selected text slides + fades in whenever it changes
 	local function setText(text)
 		txt.Text = tostring(text)
+		inlineIcon(txt, text)
 		txt.TextTransparency = 1
 		txt.Position = UDim2.fromOffset(14, 10)
 		tweenX(txt, { TextTransparency = 0, Position = UDim2.fromOffset(14, 0) }, 0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -12323,6 +12393,7 @@ local function buildDropdown(row, entry)
 				Font = selected and Enum.Font.GothamMedium or Enum.Font.Gotham,
 				TextTransparency = animate and 1 or 0,
 			}, o)
+			inlineIcon(lbl, opt)
 			local bar, chk
 			if selected then
 				bar = new("Frame", {
