@@ -1,11 +1,10 @@
---// (1.43 TEST - Psychic calculator fix; NOT on main yet) =====================================================================================================
+--// (1.44 TEST - NOT on main yet) =====================================================================================================
 --// WORST Hub (Super Power Training Simulator)
 --//   * Home     : welcome line, PLAYER STATUS card (your 5 SPTS stats), 4 right-hand status cards, Discord card (Ping / FPS / Executor)
 --//   * Main     : Train (Main / Sub Train, BT Chain, Death Grind, Auto Train ...), Quest (Auto Quest, Auto Claim), Teleport
 --//   * Stats    : Buy (Auto Buy Multipliers), Estimate (time to reach a stat goal)
 --//   * Hunt     : Kill (Auto Kill)
 --//   * Shop     : Exclusive (the Shard shop, with pictures), Trade (Auto Open Packs), Collectibles (pictures + auto claim)
---//   * SPTS Wiki: everything in the game from its own data (Training Spots, Items, Quests, Skills, Packs, Hunt, Ranks) + search
 --//   * Players  : spectate / teleport to a player
 --//   * Logs     : everything the hub did, newest first
 --//   * Settings : Ui page (background, keybind, configs, FPS, Anti Afk, rejoin, server hop) + General page, Reset Script button
@@ -304,7 +303,7 @@ SPTS.SPOTS = {
 		{ name = "1Sx Psychic area",  at = 1e21,   cf = CFrame.new(-2597.354248046875, 5553.58349609375, -554.2191162109375, -0.5275428891181946, -2.5607540976579912e-08, -0.849528431892395, -9.320413596469734e-08, 1, 2.7734959218150834e-08, 0.849528431892395, 9.381093946103647e-08, -0.5275428891181946) },
 		{ name = "250Sx Psychic area", at = 250e21, cf = CFrame.new(-2631.37646484375, 5570.654296875, -422.435546875, 0.31996044516563416, 3.954846761189401e-08, -0.9474309086799622, -4.624658700436157e-08, 1, 2.612474325758285e-08, 0.9474309086799622, 3.545656213077564e-08, 0.31996044516563416) },
 		{ name = "60Sp Psychic area", at = 60e24,  cf = CFrame.new(-2629.18505859375, 5550.43310546875, -503.2735290527344, -0.31465035676956177, -2.33671269000979e-08, -0.9492076635360718, -1.74567382771329e-08, 1, -1.883082134668257e-08, 0.9492076635360718, 1.0644944481441598e-08, -0.31465035676956177) },
-		{ name = "150Oc Psychic area", at = 150e27, cf = CFrame.new(-2741.880615234375, 5630.5556640625, -548.2213134765625, -0.36389607191085815, -3.371819934372411e-09, -0.9314395785331726, -2.4018483202326024e-08, 1, 5.763563848404374e-09, 0.9314395785331726, 2.446910407627456e-08, -0.36389607191085815) },
+		{ name = "15Oc Psychic area", at = 15e27, cf = CFrame.new(-2741.880615234375, 5630.5556640625, -548.2213134765625, -0.36389607191085815, -3.371819934372411e-09, -0.9314395785331726, -2.4018483202326024e-08, 1, 5.763563848404374e-09, 0.9314395785331726, 2.446910407627456e-08, -0.36389607191085815) },
 	},
 }
 -- RANDOM SPOTS: some areas have several places to stand. Each time the hub goes to the area it picks one (see SPTS.rollSpot):
@@ -344,7 +343,7 @@ do
 	around(PSY, "1Sx Psychic area", -2609.23, 5554.21, -557.76)
 	around(PSY, "250Sx Psychic area", -2642.34, 5570.75, -430.98)
 	around(PSY, "60Sp Psychic area", -2633.80, 5550.75, -505.14)
-	exact(PSY, "150Oc Psychic area", -2737.07, 5632.80, -541.52)
+	exact(PSY, "15Oc Psychic area", -2737.07, 5632.80, -541.52)
 	local BT = "Body Toughness"
 	alts(BT, "10T BT area", { { -289.71, 281.52, 1007.11 }, { -283.22, 281.52, 1006.77 }, { -276.30, 281.52, 1007.35 }, { -269.64, 281.52, 1007.35 } })
 	alts(BT, "100B BT area", { { -269.36, 281.51, 991.44 }, { -277.06, 281.52, 991.31 }, { -283.06, 281.51, 991.20 }, { -290.23, 281.52, 991.08 } })
@@ -964,7 +963,7 @@ new("UIGradient", {
 end
 icon(window, "logo", "", 56, 52, 60) -- only shows if an image id is set
 
-local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(255,150,40)">Sinstick v1.43 TEST</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
+local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(255,150,40)">Sinstick v1.44 TEST</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
 titleLabel.Size = UDim2.fromOffset(1150, 41)   -- wider so the version tag fits
 SPTS.subtitle = label(window, SPECIAL_IDS[player.UserId] and "Special" or "Ultimate", 108, 72, 19, C.sub, Enum.Font.Gotham)   -- (Special users see "Special"; Hunt key users see the time left)
 
@@ -1297,11 +1296,10 @@ local navItems = {
 	{ "Stats",      "stats",      GAME_ICONS.skull, 262 },
 	{ "Hunt",       "hunt",       GAME_ICONS.sword, 325 },
 	{ "Shop",       "shop",       GAME_ICONS.shard, 388 },
-	{ "Wiki",       "wiki",       GAME_ICONS.rank, 451 },
-	{ "Players",    "players",    "👥", 514 },
-	{ "Logs",       "logs",       "📝", 577 },
-	{ "Webhook",    "webhook",    "🔔", 640 },
-	{ "Settings",   "settings",   "⚙", 703 },   -- next tab = previous y + 63
+	{ "Players",    "players",    "👥", 451 },
+	{ "Logs",       "logs",       "📝", 514 },
+	{ "Webhook",    "webhook",    "🔔", 577 },
+	{ "Settings",   "settings",   "⚙", 640 },   -- next tab = previous y + 63
 }
 -- the SHOP tab is for Special users (= everyone now).
 -- The HUNT tab is there for everyone, but normal users need a Hunt key to open it (see HUNT KEY below).
@@ -1390,7 +1388,7 @@ for _, item in ipairs(navItems) do
 	local name, key, glyph, y = item[1], item[2], item[3], item[4]
 	-- (for a shape instead of a glyph: shapeIcon(NAV.scroll, "egg" or "diamond", 50, y - NAV.top, IDLE_ICON))
 	navIcons[name] = icon(NAV.scroll, key, glyph, 50, y - NAV.top, 26, IDLE_ICON)
-	navLabels[name] = label(NAV.scroll, (name == "Main" and SPTS.SPECIAL) and "Special" or (name == "Wiki" and "SPTS Wiki") or name, 87, y - NAV.top, 22, IDLE_TEXT, Enum.Font.Gotham)
+	navLabels[name] = label(NAV.scroll, (name == "Main" and SPTS.SPECIAL) and "Special" or name, 87, y - NAV.top, 22, IDLE_TEXT, Enum.Font.Gotham)
 	navLabels[name].RichText = false   -- (a name with & would break rich text)
 	if #name > 12 then navLabels[name].TextSize = 16 end   -- long names must fit the sidebar
 end
@@ -1945,7 +1943,7 @@ local HOP = (function()
 
 	-- AUTO EXECUTE: the hub is queued to run again after a teleport (server hop, auto rejoin...), loaded from SCRIPT_URL
 	-- (so it is always the newest version). Turning the toggle off writes autoexec.txt = 0 and the queued code then does nothing.
-	local SCRIPT_URL = "https://raw.githubusercontent.com/sinstick/SinstickSPTS/refs/heads/test-1.43/SPTS.lua"   -- (TEST branch: back to main when merged)
+	local SCRIPT_URL = "https://raw.githubusercontent.com/sinstick/SinstickSPTS/refs/heads/test-1.44/SPTS.lua"   -- (TEST branch: back to main when merged)
 	SPTS.SCRIPT_URL = SCRIPT_URL   -- (also used by Settings > Ui > Refresh/Reload Script)
 	local autoExec = true
 	local function queueSelf()
@@ -3880,7 +3878,7 @@ do
 		ROUTES["1B FS"]   = { group = "fist3", steps = { pt(F3, "1B FS spot") }, fromArea = { pt(F3, "1B FS spot") } }
 		ROUTES["100B FS"] = { group = "fist4", steps = { pt(F4, "100B FS spot") }, fromArea = { pt(F4, "100B FS spot") } }
 		ROUTES["10T FS"]  = { group = "fist5", steps = { pt(F5, "10T FS spot") }, fromArea = { pt(F5, "10T FS spot") } }
-		-- PSYCHIC areas (up in the sky). Every Psychic route goes through G1 first; 1Sx .. 150Oc go through G2 as well.
+		-- PSYCHIC areas (up in the sky). Every Psychic route goes through G1 first; 1Sx .. 15Oc go through G2 as well.
 		-- (These are the Player Mode points. They are NOT the Teleport points of the hub and must never replace them.)
 		local G1 = CFrame.new(-2494.690673828125, 5516.04296875, -475.0577392578125, 0.2936384975910187, -0.3094337284564972, 0.9044485688209534, 9.168655168423356e-09, 0.9461584687232971, 0.32370370626449585, -0.9559165239334106, -0.09505186229944229, 0.27782854437828064)
 		local G2 = CFrame.new(-2592.282958984375, 5591.3681640625, -495.24053955078125, 0.21773257851600647, -0.312842458486557, 0.9245118498802185, -4.625236638133856e-09, 0.947237491607666, 0.32053253054618835, -0.9760084748268127, -0.06979037821292877, 0.20624446868896484)
@@ -3894,14 +3892,14 @@ do
 			["1Sx"]   = CFrame.new(-2601.894775390625, 5554.14404296875, -553.6808471679688, 0.21773260831832886, -0.07590394467115402, 0.973052442073822, -8.812110485756364e-10, 0.9969713687896729, 0.07776976376771927, -0.9760084748268127, -0.0169330146163702, 0.21707317233085632),
 			["250Sx"] = CFrame.new(-2635.088134765625, 5570.9736328125, -430.3068542480469, 0.12318385392427444, -0.44049012660980225, 0.8892660737037659, -5.471348263341724e-09, 0.8960908651351929, 0.4438707232475281, -0.9923838376998901, -0.05467770993709564, 0.11038392037153244),
 			["60Sp"]  = CFrame.new(-2634.080322265625, 5551.03564453125, -505.6524658203125, -0.09716413170099258, 0.07217694073915482, -0.9926477670669556, 1.558496109943519e-09, 0.9973669648170471, 0.07252007722854614, 0.9952683448791504, 0.007046348415315151, -0.09690829366445541),
-			["150Oc"] = CFrame.new(-2742.633544921875, 5635.08544921875, -538.0248413085938, -0.234732985496521, 0.2672315835952759, -0.9346056580543518, -3.563440653664429e-09, 0.9614691734313965, 0.27491268515586853, 0.9720599055290222, 0.06453107297420502, -0.22568853199481964),
+			["15Oc"] = CFrame.new(-2742.633544921875, 5635.08544921875, -538.0248413085938, -0.234732985496521, 0.2672315835952759, -0.9346056580543518, -3.563440653664429e-09, 0.9614691734313965, 0.27491268515586853, 0.9720599055290222, 0.06453107297420502, -0.22568853199481964),
 		}
-		local PSY_NAMES = { "1M", "1B", "1T", "1Qa", "100Qa", "10Qi", "1Sx", "250Sx", "60Sp", "150Oc" }
+		local PSY_NAMES = { "1M", "1B", "1T", "1Qa", "100Qa", "10Qi", "1Sx", "250Sx", "60Sp", "15Oc" }
 		local stG1, stG2 = pt(G1, "Psychic gate 1"), pt(G2, "Psychic gate 2 (1Sx and up)")
 		for _, n in ipairs(PSY_NAMES) do
 			local st = pt(PS[n], n .. " Psychic spot")
 			local steps
-			if n == "1Sx" or n == "250Sx" or n == "60Sp" or n == "150Oc" then steps = { stG1, stG2, st }
+			if n == "1Sx" or n == "250Sx" or n == "60Sp" or n == "15Oc" then steps = { stG1, stG2, st }
 			else steps = { stG1, st } end
 			local from = {}   -- (already in the Psychic sky: no need for gate 1 again)
 			for i = 2, #steps do from[#from + 1] = steps[i] end
@@ -3952,7 +3950,7 @@ do
 		end
 		
 		local ROUTE_NAMES = { "100 BT", "10K BT", "100K BT (Igloo)", "1M BT", "10M BT", "1B BT", "100B BT", "10T BT", "100 FS", "100K FS", "1B FS", "100B FS", "10T FS",
-			"1M Psy", "1B Psy", "1T Psy", "1Qa Psy", "100Qa Psy", "10Qi Psy", "1Sx Psy", "250Sx Psy", "60Sp Psy", "150Oc Psy", "Movement Speed", "Jump Power", "Hidden (under the map)" }
+			"1M Psy", "1B Psy", "1T Psy", "1Qa Psy", "100Qa Psy", "10Qi Psy", "1Sx Psy", "250Sx Psy", "60Sp Psy", "15Oc Psy", "Movement Speed", "Jump Power", "Hidden (under the map)" }
 		for _, n in ipairs(UM_ROUTE_NAMES) do ROUTE_NAMES[#ROUTE_NAMES + 1] = n end
 		for name, g in pairs({ ["100 BT"] = "city100", ["10K BT"] = "city100", ["100K BT (Igloo)"] = "igloo", ["1M BT"] = "m1", ["10M BT"] = "volcano",
 			["1B BT"] = "cluster", ["100B BT"] = "cluster", ["10T BT"] = "cluster" }) do ROUTES[name].group = g end
@@ -7061,7 +7059,7 @@ do
 		{ name = "Psychic Power", key = "PP", areas = {
 			{ at = 0, give = 10 }, { at = 1e6, give = 100 }, { at = 1e9, give = 10e3 }, { at = 1e12, give = 1e6 }, { at = 1e15, give = 100e6 },
 			{ at = 1e17, give = 2e9 }, { at = 1e19, give = 40e9 }, { at = 1e21, give = 800e9 }, { at = 2.5e23, give = 60e12 },
-			{ at = 6e25, give = 5e15 }, { at = 1.5e29, give = 400e15 } } },
+			{ at = 6e25, give = 5e15 }, { at = 1.5e28, give = 400e15 } } },
 		{ name = "Movement Speed", key = "MS" },
 		{ name = "Jump Force", key = "JF" },
 	}
@@ -9764,20 +9762,6 @@ do
 		desc = "Closes the Mystery Merchant and the roll result the game opens after each Auto Open (results still go to Logs).",
 		callback = function(v) hideScreens = v == true end,
 	}
-	local popupRow = {
-		-- TOGGLE "Show Card Popup": pops up the cards you got after each roll / auto roll
-		type = "toggle", name = "Show Card Popup", icon = "🃏", default = true,
-		desc = "Shows the cards you got after each roll or Auto Open (x1 one card, x3 three, x9 nine). Tap the popup to close it.",
-		callback = function(v) SPTS.cardPopup = v == true end,
-	}
-	local HOLD_OPTS = { "3 s", "6 s", "10 s", "Until I tap" }
-	local HOLD_VAL = { ["3 s"] = 3, ["6 s"] = 6, ["10 s"] = 10, ["Until I tap"] = 0 }
-	local popupHoldRow = {
-		-- DROPDOWN "Popup Stays": how long the card popup stays on screen
-		type = "dropdown", name = "Popup Stays", icon = "⏱", options = HOLD_OPTS, default = "6 s", width = 150,
-		desc = "How long the card popup stays before it closes by itself.",
-		callback = function(opt) SPTS.cardHold = HOLD_VAL[opt] or 6 end,
-	}
 	local tradeInfo = { type = "info", name = "Trade Details", icon = GAME_ICONS.shard, noSave = true, desc = "" }
 	task.spawn(function()
 		while alive do
@@ -9789,7 +9773,7 @@ do
 		end
 	end)
 
-	local collClaimRow, equipBestRow   -- (the Collectibles code below sits in its own do-block, like the packs)
+	local collClaimRow   -- (the Collectibles code below sits in its own do-block, like the packs)
 	do
 	-------------------------------------------------- COLLECTIBLES page: owned / total, read from the game's Collection + Hunt Index screens
 	-- PlayerGui.ScreenGui.MenuFrame.CollectionFrame.Container_SF.<Wing|Aura|Armor>_Frame.Container.<n>: owned = its "?" (Hide_Img) is hidden
@@ -10065,28 +10049,6 @@ do
 			task.wait(5)
 		end
 	end)
-	-- TOGGLE "Auto Equip Best": presses the Inventory's "Equip Best" now and then every 5 minutes
-	--   RemoteEvent:FireServer({ "InvRequest", "EquipBestEquipment_Request" })  -> the game answers "Inv_Handler" "EquipmentUpdated"
-	local EQUIP_EVERY = 300
-	local equipRun = 0
-	equipBestRow = {
-		type = "toggle", name = "Auto Equip Best", icon = "🛡", default = false,
-		desc = "Presses Equip Best in your Inventory (wings, armor, presence) now, and again every 5 minutes.",
-		callback = function(v)
-			equipRun = equipRun + 1
-			if not (v == true and SPTS.SPECIAL) then return end   -- (Shop tab = Special only)
-			local my = equipRun
-			task.spawn(function()
-				while alive and equipRun == my do
-					local rem = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
-					if rem then pcall(function() rem:FireServer({ "InvRequest", "EquipBestEquipment_Request" }) end) end
-					local t0 = os.clock()
-					while alive and equipRun == my and os.clock() - t0 < EQUIP_EVERY do task.wait(1) end
-				end
-			end)
-		end,
-	}
-
 	end   -- (collectibles)
 	SPTS.ui = SPTS.ui or {}
 	SPTS.ui.bully = entry
@@ -10100,7 +10062,7 @@ do
 		if targetRow._refreshMulti then targetRow._refreshMulti() end
 	end
 	TAB_SCRIPTS.Hunt = { pages = {
-		{ name = "Kill", entries = (function()
+		{ name = "NPC", entries = (function()
 			local list = { targetRow, entry, pullRow }
 			if SPTS.UM_OK then list[#list + 1] = dontDieRow end   -- Hidden: every Special account sees it (Sinstick)
 			for _, e in ipairs({ respawnRow, fearRow, spamRow, killInfo, allInfo }) do list[#list + 1] = e end
@@ -10108,8 +10070,8 @@ do
 		end)() },
 	} }
 	-- Trade + Collectibles live in the Shop tab now (built below)
-	SPTS._shopTrade = { packRow, amountRow, packToggle, openOnceRow, hideRow, popupRow, popupHoldRow, tradeInfo }
-	SPTS._shopColl = { collClaimRow, equipBestRow }   -- (the old text rows are replaced by the picture cards in the Shop tab)
+	SPTS._shopTrade = { packRow, amountRow, packToggle, openOnceRow, hideRow, tradeInfo }   -- (Show Card Popup / Popup Stays removed: popup on, 6 s)
+	SPTS._shopColl = { collClaimRow }   -- (the old text rows are replaced by the picture cards in the Shop tab)
 end
 -- SHOP tab: Exclusive (the game's gem shop, paid with Shards), Trade (Auto Open Packs) and Collectibles (moved here from Hunt).
 --   Shop items : ReplicatedStorage.Modules.ItemConfig.Items with ShopExclusive = true (price = ShardPrice), order from ItemShopConfig
@@ -10814,1005 +10776,13 @@ do
 	coll[#coll + 1] = collEntry
 	TAB_SCRIPTS.Shop = { pages = {
 		{ name = "Exclusive", entries = { keepEntry, shopEntry } },
-		{ name = "Trade", entries = trade },
-		{ name = "Collectibles", entries = coll },
+		{ name = "Mystery Merchant", entries = trade },
+		{ name = "Collection", entries = coll },
 	} }
-	-- the card helpers, shared with the SPTS Wiki tab below
+	-- the card helpers (kept for other pages)
 	SPTS.kit = { txt = txt, pills = pills, grid = grid, clearGrid = clearGrid, fit = fit, cardFrame = cardFrame, lively = lively,
 		slideSwap = slideSwap, squish = squish, statText = statText, statTotal = statTotal, items = items, RARITY = RARITY,
 		GREEN = GREEN, GREY = GREY }
-end
--- SPTS WIKI tab: everything in the game, read from the game's own data (so it updates itself), with a search.
---   ItemConfig.Items                     -> Items (pictures, stats, where you get them)
---   ClientDataStorage_Module:
---     FS_Training / BT_Training / PP_Training / BT_Weight / FS_Weight -> Training Spots
---     Quest_INFO / DailyandWeekliQuest_INFO / Unlocked_INFO            -> Quests, Skills
---     Lootbox_INFO / RollRNGPrice                                      -> Packs
---     Set_INFO / NPC_Area_INFO                                         -> Hunt
---   Ranks: the wiki's numbers (not in the game's data).
-do
-	local K = SPTS.kit or {}
-	local RS = game:GetService("ReplicatedStorage")
-	local fmt = SPTS.fmt
-	local storage
-	local function data()
-		if not storage then pcall(function() storage = require(RS:FindFirstChild("ClientDataStorage_Module", true)) end) end
-		return type(storage) == "table" and storage or {}
-	end
-	local function num(t) local n = {} for k in pairs(t or {}) do if tonumber(k) then n[#n + 1] = tonumber(k) end end table.sort(n) return n end
-	local function get(t, i) return t and (t[i] or t[tostring(i)]) end
-	local NEED_NAME = { FistStrength = "FS", BodyToughness = "BT", PsychicPower = "PP", MovementSpeed = "MS", JumpForce = "JF" }
-	local ROMAN = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X" }
-	local GOLD, BLUE = Color3.fromRGB(255, 210, 90), Color3.fromRGB(120, 200, 255)
-	local WHITE = Color3.new(1, 1, 1)
-	local TYPE_LABEL = { Wing = "Wing", Armor = "Armor", Aura = "Presence" }
-	-- PICTURES: the game's own icons (skills / ranks: picked with the Icon Picker; missing ones are looked up in your screens)
-	local SKILL_ICON = {
-		WalkRunToggle = "rbxassetid://135520584322894", Invisibility = "rbxassetid://128917204008147", AuraToggle = "rbxassetid://111169740371686",
-		KillingIntentAura = "rbxassetid://70612865794319", BulletPunch = "rbxassetid://82633695624878", Punch = "rbxassetid://119493568351872",
-		Dash = "rbxassetid://111574551858840", Teleport = "rbxassetid://91590909271309", SpherePunch = "rbxassetid://87670014073213",
-		Weight = GAME_ICONS.legWeight, BTWeight = GAME_ICONS.chain, ["Fist Training2"] = GAME_ICONS.dumbbell,
-	}
-	-- RANKS (from the game's rank screen, RankEmblemFrame.RankNImgBtn): picture + power multiplier. F = Rank1 ... X = Rank10, XX = Rank11
-	local RANK_ICON = {
-		"rbxassetid://122130534612200", "rbxassetid://76732620282313", "rbxassetid://97443380435116", "rbxassetid://98180239500147",
-		"rbxassetid://70872201541353", "rbxassetid://74473827977237", "rbxassetid://113249214528260", "rbxassetid://118021304616965",
-		"rbxassetid://134413019171947", "rbxassetid://106719881214332", "rbxassetid://110375867012805", "rbxassetid://129476203823490",
-		"rbxassetid://127612571042385", "rbxassetid://107505138182492", "rbxassetid://101883149199112", "rbxassetid://130033044222814",
-		"rbxassetid://86023264195703", "rbxassetid://119287818038313", "rbxassetid://120270847738564", "rbxassetid://107774382768985",
-		"rbxassetid://125998399030835", "rbxassetid://102413781271606",
-	}
-	local RANK_MULT = { "1.1", "1.2", "1.3", "1.4", "1.6", "1.8", "2", "2.2", "2.4" }   -- (10+ = 2.8; read live from the screen when possible)
-	-- letter, Total Power, alive time (the wiki's numbers - not in the game's data). nil = nobody knows yet
-	local RANK_REQ = { { "F" }, { "E", 100, 300 }, { "D", 1e3, 300 }, { "C", 10e3, 600 }, { "B", 100e3, 600 }, { "A", 1e6, 3600 },
-		{ "S", 10e6, 8 * 3600 }, { "SS", 100e6, 16 * 3600 }, { "SSS", 1e9, 24 * 3600 }, { "X", 100e9, 48 * 3600 }, { "XX" } }
-	local function rankName(i) return RANK_REQ[i] and RANK_REQ[i][1] or ("#" .. i) end
-	local function rankMult(i)
-		local pg = player:FindFirstChild("PlayerGui")
-		local b = pg and pg:FindFirstChild("Rank" .. i .. "ImgBtn", true)
-		local t = b and b:FindFirstChild("PowerMulti_Txt")
-		local m = t and t.Text:match("[%d%.]+")
-		return m or RANK_MULT[i] or "2.8"
-	end
-	local function hms(sec)
-		sec = math.floor(sec or 0)
-		local d, h, m = sec // 86400, (sec % 86400) // 3600, (sec % 3600) // 60
-		if d > 0 then return ("%dd %dh"):format(d, h) end
-		if h > 0 then return ("%dh %dm"):format(h, m) end
-		return ("%dm %ds"):format(m, sec % 60)
-	end
-	-- a picture inside an object of the game's screens with that name (or nil)
-	local function screenIcon(name)
-		local pg = player:FindFirstChild("PlayerGui")
-		local o = pg and pg:FindFirstChild(name, true)
-		if not o then return nil end
-		if (o:IsA("ImageLabel") or o:IsA("ImageButton")) and o.Image ~= "" then return o.Image end
-		local im = o:FindFirstChildWhichIsA("ImageLabel", true) or o:FindFirstChildWhichIsA("ImageButton", true)
-		return (im and im.Image ~= "") and im.Image or nil
-	end
-	local CAT_ICON = { Fist = GAME_ICONS.fist, Body = GAME_ICONS.bt, Psychic = GAME_ICONS.pp }
-	local WEAR = { Armor = "Wear: 100M BT", Aura = "Wear: 1B PP", Wing = "Wear: 10M FS" }
-	local ITEM_WHAT   -- (filled in further down, next to the guide cards)
-	pcall(function()
-		local sc = require(RS:FindFirstChild("ItemShopConfig", true))
-		if type(sc) == "table" and type(sc.WearRequirement) == "table" then WEAR = sc.WearRequirement end
-	end)
-	-- detail lines for the pop-up: { text, colour }
-	local function D(...) local t = {} for _, x in ipairs({ ... }) do if x and x[1] and x[1] ~= "" then t[#t + 1] = x end end return t end
-	-- WIKI EXPLANATIONS (Training Spots). Only from: the game's own data, the SPTS wiki (superpowertrainingsimulator.wiki)
-	-- and what we tested with the hub. Same order as SPTS.SPOTS.
-	local SPOT_INFO = {
-		Fist = {
-			{ name = "Rock", where = "In the park next to spawn, Sath and the Safe Zone",
-				what = "A big white boulder. Punch it (standing on it works too). The only Fist Strength area you can use without flying.",
-				tip = "It's next to the Safe Zone, so other players may farm kills here." },
-			{ name = "Crystal", where = "On a cloud above the Tornado",
-				what = "A blue glowing crystal. You need Fly to reach it.",
-				tip = "Fly unlocks at 10K Jump Force and 10K Psychic Power." },
-			{ name = "Blue God Star", where = "In the sky, about as high as the Floating Zen Temple",
-				what = "The first and smallest God Star. Hard to see in the day (it's sky-coloured), it glows blue at night.",
-				tip = "Hitting a God Star below its requirement costs health and gives nothing." },
-			{ name = "Green God Star", where = "High in the sky above the Iceberg",
-				what = "A bigger star with rings around it - easier to spot.",
-				tip = "Hitting a God Star below its requirement costs health and gives nothing." },
-			{ name = "Red God Star", where = "The highest point of the map, above the centre",
-				what = "A huge star you can walk on - the strongest Fist Strength area.",
-				tip = "After this one, keep training Fist Strength with the dumbbells (Fist Weight)." },
-		},
-		Body = {
-			{ name = "Ice Bath", where = "City Port (a long brick warehouse - you reach it during the first quests with Sath)",
-				what = "A pool full of ice blocks. The first Body Toughness area." },
-			{ name = "Fire Bath", where = "City Port, next to the Ice Bath", what = "A stone basin of flames." },
-			{ name = "Iceberg", where = "A pointed iceberg in the sea", what = "You train inside it - go in through the opening at the bottom." },
-			{ name = "Tornado", where = "On a tall rock pillar in the sea, under a dark cloud",
-				what = "A huge tornado. The Crystal (Fist Strength) floats on the cloud above it." },
-			{ name = "Volcano", where = "A dark volcano with lava at the top", what = "You train inside - go in through the gap in the rocks." },
-			{ name = "Hell Fire Pit", where = "Devil's Secret Training Area (behind the global leaderboards, green door under a wooden porch)",
-				what = "A red room full of green smoke." },
-			{ name = "Green Acid Pool", where = "Devil's Secret Training Area", what = "A room with a glowing green acid floor." },
-			{ name = "Red Acid Pool", where = "Devil's Secret Training Area", what = "A red room with glowing red acid - the strongest Body Toughness area.",
-				tip = "After this one, keep training Body Toughness with Body Chains." },
-		},
-		Psychic = {
-			{ name = "First Lawn", where = "Zen Temple, right of the waterfall", what = "A small grass lawn with a tree." },
-			{ name = "Second Lawn", where = "Zen Temple, left of the waterfall", what = "A grass lawn with a tree." },
-			{ name = "Bridge", where = "Zen Temple, above the waterfall", what = "The red wooden bridge over the waterfall." },
-			{ name = "Waterfall", where = "Zen Temple, the middle", what = "The glowing waterfall - you stand inside it." },
-			{ name = "Spirit Lantern", where = "Zen Temple, right of the bridge", what = "A lawn under a tree with a small glowing lantern." },
-			{ name = "Yin Yang Lawn", where = "Zen Temple, left of the bridge", what = "A lawn under a big tree with a yin-yang sign on the ground." },
-			{ name = "Life Tree", where = "Zen Temple, above the Spirit Lantern", what = "A tree with glowing golden leaves." },
-			{ name = "Mind Moai", where = "Zen Temple, above the Yin Yang Lawn", what = "A lawn with a small stone head that glows purple." },
-			{ name = "Spirit Gate", where = "Zen Temple, the top", what = "The red gate with a glowing circle in the middle." },
-			{ name = "Crescent Moon", where = "Behind and above the Spirit Gate", what = "A large crescent moon with glowing rings - the strongest Psychic Power spot.",
-				note = "The wiki says 15Oc PP opens it; the hub uses 150Oc." },
-		},
-	}
-	-- leg weights: what the wiki says (the hub's own numbers don't match these yet)
-	local LEG_WIKI = { ["100 LB"] = { "x2", "100 MS / about 9K JF" }, ["1 TON"] = { "x5", "4.5K MS / about 207.5K JF" },
-		["10 TON"] = { "x10", "565.8K MS / about 2M JF" }, ["100 TON"] = { "x20", "4.67M MS / about 12M JF" } }
-	-- the guide card at the top of the Training Spots page (one per filter)
-	local function bullets(t, list, col) for _, x in ipairs(list) do t[#t + 1] = { "  • " .. x, col } end return t end
-	local GUIDE = { Training = {
-		All = { cat = "Guide", title = "How training works", sub = "Guide - press to read", subColor = GOLD, image = GAME_ICONS.alert,
-			lines = "Gains, areas, and the order to train in", extra = "From the game's data, the SPTS wiki and our own tests",
-			details = bullets({
-				{ "Gains: Every training tick gives one gain: your stat multiplier × the area's multiplier (× your Presence bonus).", WHITE },
-				{ "Areas: Most areas only work once your stat is high enough. Train in the best one you can use.", WHITE },
-				{ "Order:", WHITE } }, {
-				"First Main Quests near spawn: the Rock and the leg weights",
-				"Body Toughness at the Ice Bath and Fire Bath (City Port)",
-				"10K Jump Force + 10K Psychic Power: Fly - opens the Crystal, the Zen Temple and the sky",
-				"Then the God Stars, the Devil's Secret Training Area and the Zen Temple as you grow",
-				"After the last areas: dumbbells for Fist Strength, chains for Body Toughness" }, K.GREEN) },
-		Fist = { cat = "Guide", title = "Fist Strength", sub = "Guide - press to read", subColor = GOLD, image = GAME_ICONS.fist,
-			lines = "Punch damage. Train by punching.", extra = "Areas multiply every punch",
-			details = D({ "What it does: The damage of your punches and energy attacks.", WHITE },
-				{ "Train: Punch. Punching thin air gives x1; an area multiplies that.", WHITE },
-				{ "Areas: Punch the object (standing on the Rock works too).", WHITE },
-				{ "Careful: Hitting a God Star below its requirement costs health and gives nothing.", Color3.fromRGB(255, 120, 120) },
-				{ "Fighting: Body Toughness blocks punches. 10x their BT in Fist Strength can kill in one hit.", C.sub },
-				{ "After the Red God Star: The dumbbells (Fist Weight) - they work anywhere.", K.GREEN }) },
-		Body = { cat = "Guide", title = "Body Toughness", sub = "Guide - press to read", subColor = GOLD, image = GAME_ICONS.bt,
-			lines = "Max health + defence. Push-ups or dangerous areas.", extra = "Areas hurt you until your BT is high enough",
-			details = D({ "What it does: Your max health and your defence against punches.", WHITE },
-				{ "Train: Push-ups, or standing in a dangerous area (much faster).", WHITE },
-				{ "Speed: An area gives a gain about every 1.25 s (push-ups: 0.72 s) - the multiplier more than makes up for it.", WHITE },
-				{ "Damage: Below an area's requirement it hurts you. From about 1/20 of it you already gain BT (with heavy damage). About 4x the requirement is safe to AFK.", Color3.fromRGB(255, 120, 120) },
-				{ "Death Grind (hub): ON trains at the lower number and accepts dying now and then. OFF only uses areas that are safe to AFK.", C.sub },
-				{ "Fighting: 10x the attacker's Fist Strength in BT reflects all their damage. Psychic attacks ignore BT.", C.sub },
-				{ "After the Red Acid Pool: Body Chains.", K.GREEN }) },
-		Psychic = { cat = "Guide", title = "Psychic Power", sub = "Guide - press to read", subColor = GOLD, image = GAME_ICONS.pp,
-			lines = "Psychic attacks. Train by meditating.", extra = "All areas are on the Floating Zen Temple",
-			details = D({ "What it does: Psychic attacks, seeing invisible players, and defence against psychic attacks.", WHITE },
-				{ "Train: Meditate (the Meditate tool from the Main Quests).", WHITE },
-				{ "Where: All areas are on the Floating Zen Temple in the sky - you need Fly. Higher up = stronger.", WHITE },
-				{ "Before 1M PP: Meditate while flying for x10.", K.GREEN },
-				{ "Careful: Below an area's requirement you take damage instead of gaining PP.", Color3.fromRGB(255, 120, 120) },
-				{ "Note: The flying x10 doesn't add on top of a temple area.", C.sub }) },
-		Gym = { cat = "Guide", title = "Movement Speed + Jump Force", sub = "Guide - press to read", subColor = GOLD, image = GAME_ICONS.ms,
-			lines = "No areas - leg weights instead.", extra = "The hub uses the Gym's treadmill and trampoline",
-			details = D({ "Movement Speed: Running speed and Teleport distance. Train by running.", WHITE },
-				{ "Jump Force: Jump height and flight speed. Train by jumping.", WHITE },
-				{ "No areas: Wear the best leg weight you can - it multiplies both.", K.GREEN },
-				{ "AFK (hub): Movement Speed uses the treadmill, Jump Power the trampoline.", C.sub }) },
-		Weights = { cat = "Guide", title = "Weights, dumbbells and chains", sub = "Guide - press to read", subColor = GOLD, image = GAME_ICONS.dumbbell,
-			lines = "What each one trains", extra = "Leg weights, dumbbells and chains",
-			details = D({ "Leg weights: Multiply Movement Speed and Jump Force training.", WHITE },
-				{ "Dumbbells (Fist Weight): Train Fist Strength anywhere. Each one is about 20x the one before.", WHITE },
-				{ "Body Chains: You go through every Body Toughness area again, each much stronger.", WHITE }) },
-	} }
-
-	---------------------------------------------------------------- the entries (built once, the first time a page opens)
-	-- entry = { cat, title, sub, subColor, lines (green), extra (grey), image, rarity, find (search text) }
-	local cache
-	local function add(list, e)
-		e.find = (table.concat({ e.title or "", e.sub or "", e.lines or "", e.extra or "", e.cat or "", e.tags or "" }, " ")):lower()
-		list[#list + 1] = e
-	end
-	local function build()
-		local d, items = data(), (K.items and K.items()) or {}
-		local out = { Training = {}, Items = {}, Quests = {}, Skills = {}, Packs = {}, Hunt = {}, NPC = {}, Ranks = {} }
-		local function itemName(id) local it = items[id] return it and (it.DisplayName or it.Name) or tostring(id) end
-
-		-- TRAINING SPOTS: the hub's spots (names + where it opens) + the game's gain ("Give") of each area
-		local function areas(cat, spots, train, offset, tag)
-			for i, sp in ipairs(spots or {}) do
-				local t = get(train, i + offset) or {}
-				local info = (SPOT_INFO[cat] or {})[i] or {}
-				local extra = ("Opens at %s %s"):format(fmt(sp.real or sp.at or 0), tag)
-				if t.Damage then
-					extra = extra .. (" · takes %s HP a tick · Death Grind from %s, safe AFK from %s"):format(fmt(t.Damage), fmt(sp.at or 0), fmt(sp.afk or sp.at or 0))
-				end
-				add(out.Training, { cat = cat, title = info.name or sp.name, sub = info.name and (cat .. " · " .. sp.name) or cat, subColor = BLUE,
-					image = CAT_ICON[cat], cf = sp.cf, give = t.Give, statKey = tag,
-					lines = t.Give and ("x%s %s gain"):format(fmt(t.Give), tag) or "", extra = extra,
-					details = D({ info.what and ("What it is: " .. info.what) or "", WHITE },
-						{ info.where and ("Where: " .. info.where) or "", WHITE },
-						{ t.Give and ("Gain: x%s %s per tick"):format(fmt(t.Give), tag) or "", K.GREEN },
-						{ ("Opens at %s %s"):format(fmt(sp.real or sp.at or 0), tag), WHITE },
-						{ t.Damage and ("Damage: %s HP every tick"):format(fmt(t.Damage)) or "", Color3.fromRGB(255, 120, 120) },
-						{ t.Damage and ("Death Grind (hub): from %s BT"):format(fmt(sp.at or 0)) or "", C.sub },
-						{ t.Damage and ("Safe AFK from full HP (hub): from %s BT"):format(fmt(sp.afk or sp.at or 0)) or "", C.sub },
-						{ t.Req and t.Req.MainQuest and ("Needs Main Quest #%d"):format(t.Req.MainQuest) or "", C.sub },
-						{ info.tip and ("Tip: " .. info.tip) or "", GOLD },
-						{ info.note and ("Note: " .. info.note) or "", K.GREY }) })
-			end
-		end
-		add(out.Training, { cat = "Fist", title = "Anywhere (punching)", sub = "Fist", subColor = BLUE, lines = "x1 FS gain", extra = "No area needed", image = GAME_ICONS.fist,
-			details = D({ "What it is: Punching thin air, anywhere.", WHITE }, { "Gain: x1 FS - every Fist Strength area multiplies this.", K.GREEN },
-				{ "Tip: The dumbbells (Fist Weight) also work anywhere and are far stronger.", GOLD }) })
-		areas("Fist", SPTS.SPOTS.Fist, d.FS_Training, 1, "FS")
-		areas("Body", SPTS.SPOTS["Body Toughness"], d.BT_Training, 0, "BT")
-		add(out.Training, { cat = "Psychic", title = "Anywhere (meditating)", sub = "Psychic", subColor = BLUE, lines = "x1 PP gain", extra = "Needs the Meditate tool (Main Quest)", image = GAME_ICONS.pp,
-			details = D({ "What it is: Meditating anywhere (needs the Meditate tool from the Main Quests).", WHITE },
-				{ "Gain: x1 PP - x10 while flying.", K.GREEN }, { "Tip: Before 1M PP, meditate while flying. The x10 doesn't add on top of a temple area.", GOLD }) })
-		areas("Psychic", SPTS.SPOTS.Psychic, d.PP_Training, 1, "PP")
-		add(out.Training, { cat = "Gym", title = "Treadmill (AFK MS)", sub = "Gym", subColor = BLUE, lines = "Movement Speed while AFK",
-			extra = "In the Gym. x1 - only your leg weight multiplies it.", image = GAME_ICONS.ms,
-			details = D({ "What it is: The treadmill in the Gym - run on it to train Movement Speed while AFK.", WHITE }, { "Gain: x1 - only your leg weight multiplies it.", K.GREEN },
-				{ "Tip: Movement Speed has no areas - wear the best leg weight you can.", GOLD }),
-			cf = SPTS.SPOTS["Movement Speed"] and SPTS.SPOTS["Movement Speed"][1] and SPTS.SPOTS["Movement Speed"][1].cf })
-		add(out.Training, { cat = "Gym", title = "Trampoline (AFK JF)", sub = "Gym", subColor = BLUE, lines = "Jump Force while AFK",
-			extra = "In the Gym. x1 - only your leg weight multiplies it.", image = GAME_ICONS.arm,
-			details = D({ "What it is: The trampoline in the Gym - jump on it to train Jump Force while AFK.", WHITE }, { "Gain: x1 - only your leg weight multiplies it.", K.GREEN },
-				{ "Tip: Jump Force has no areas - wear the best leg weight you can.", GOLD }),
-			cf = SPTS.SPOTS["Jump Power"] and SPTS.SPOTS["Jump Power"][1] and SPTS.SPOTS["Jump Power"][1].cf })
-		for _, i in ipairs(num(d.BT_Weight)) do
-			local w = get(d.BT_Weight, i)
-			add(out.Training, { cat = "Weights", title = "Body Chain " .. (ROMAN[i] or i), sub = "Chain (BT)", subColor = BLUE,
-				lines = ("x%s BT gain"):format(fmt(w.GiveMulti or 0)),
-				extra = ("Starts at %s BT (needs the chain tool, Main Quest #23)"):format(fmt(w.AreaStartBT or 0)), tags = "chains btweight", image = GAME_ICONS.chain,
-				details = (function()
-					local det = D({ "What it is: A chain you wear while training Body Toughness. It multiplies your BT gains a lot.", WHITE },
-						{ "How it works: Wearing it sends you back to the first area (Ice Bath) - you go through every BT area again, each much stronger. Even the Ice Bath with a chain beats the Red Acid Pool without one.", WHITE },
-						{ ("Gain: x%s BT"):format(fmt(w.GiveMulti or 0)), K.GREEN },
-						{ ("Starts at: %s BT (needs the chain tool, Main Quest #23)"):format(fmt(w.AreaStartBT or 0)), C.sub })
-					local ct = SPTS.CHAIN_REAL and SPTS.CHAIN_REAL[i]
-					if ct then
-						det[#det + 1] = { "BT needed per area:", WHITE }
-						for j, sp in ipairs(SPTS.SPOTS["Body Toughness"] or {}) do
-							if ct[sp.name] then det[#det + 1] = { "  • " .. ((SPOT_INFO.Body[j] or {}).name or sp.name) .. " - " .. fmt(ct[sp.name]) .. " BT", K.GREEN } end
-						end
-					end
-					det[#det + 1] = { "AFK: With a chain, about 2.1x an area's number was already safe (from the wiki).", C.sub }
-					return det
-				end)() })
-		end
-		for _, i in ipairs(num(d.FS_Weight)) do
-			local w = get(d.FS_Weight, i)
-			add(out.Training, { cat = "Weights", title = "Dumbbell Weight " .. (ROMAN[i] or i), sub = "Dumbbell (FS)", subColor = BLUE,
-				lines = ("+%s FS a lift"):format(fmt(w.Give or 0)),
-				extra = ("Needs %s FS (and the dumbbell tool, Main Quest #24)"):format(fmt(w.Req and w.Req.FistStrength or 0)), tags = "dumbbells fist training2", image = GAME_ICONS.dumbbell,
-				details = D({ "What it is: A dumbbell you lift to train Fist Strength. It works anywhere - no area needed.", WHITE },
-					{ ("Gain: +%s FS a lift"):format(fmt(w.Give or 0)), K.GREEN },
-					{ ("Needs: %s FS (and the dumbbell tool, Main Quest #24)"):format(fmt(w.Req and w.Req.FistStrength or 0)), C.sub },
-					{ "How it works: Each weight is about 20x the one before (from the wiki).", WHITE }) })
-		end
-		for _, w in ipairs(SPTS.LEGS or {}) do
-			local need = {}
-			if w.ms then need[#need + 1] = fmt(w.ms) .. " MS" end
-			if w.jf then need[#need + 1] = fmt(w.jf) .. " JF" end
-			add(out.Training, { cat = "Weights", title = "Leg Weight " .. w.name, sub = "Leg weight (MS / JF)", subColor = BLUE,
-				lines = "Multiplies Speed + Jump training", extra = "Needs " .. table.concat(need, " / ") .. ((w.sure ~= "sure") and " (not sure yet)" or ""), tags = "leg weight", image = GAME_ICONS.legWeight,
-				details = D({ "What it is: A weight you wear on your legs. It multiplies Movement Speed and Jump Force training.", WHITE },
-					{ "How to get it: From the Main Quests with Sath.", WHITE },
-					{ LEG_WIKI[w.name] and ("Multiplier (wiki): " .. LEG_WIKI[w.name][1]) or "Multiplier: not known yet", K.GREEN },
-					{ "Needs (hub): " .. table.concat(need, " / ") .. ((w.sure ~= "sure") and " (not sure yet)" or ""), C.sub },
-					{ LEG_WIKI[w.name] and ("Needs (wiki): " .. LEG_WIKI[w.name][2]) or "", C.sub },
-					{ LEG_WIKI[w.name] and "Note: The hub's numbers and the wiki's don't match yet." or "", K.GREY }) })
-		end
-
-		-- where every item comes from
-		local from, fromList = {}, {}
-		local function src(id, text)
-			from[id] = from[id] and (from[id] .. " · " .. text) or text
-			fromList[id] = fromList[id] or {}
-			table.insert(fromList[id], text)
-		end
-		for _, p in ipairs(num(d.Lootbox_INFO)) do
-			local box, total = get(d.Lootbox_INFO, p), 0
-			for _, e in pairs(box or {}) do if type(e) == "table" then total = total + (tonumber(e.chance) or 0) end end
-			for _, e in pairs(box or {}) do
-				if type(e) == "table" and e.itemName then
-					src(e.itemName, ("Pack %d (%s%%)"):format(p, total > 0 and string.format("%.3g", (tonumber(e.chance) or 0) / total * 100) or "?"))
-				end
-			end
-		end
-		for _, s in ipairs(num(d.Set_INFO)) do
-			local set = get(d.Set_INFO, s)
-			for _, id in pairs(set and set.SetItems or {}) do src(id, "Hunt: " .. tostring(set.Name)) end
-		end
-
-		-- ITEMS
-		for id, it in pairs(items) do
-			if type(it) == "table" and TYPE_LABEL[it.Type] then
-				local where = from[id] or ""
-				if it.ShopExclusive and it.ShardPrice then where = (where ~= "" and (where .. " · ") or "") .. "Shop: " .. fmt(it.ShardPrice) .. " Shards" end
-				local det = { { ITEM_WHAT[it.Type] and ("What it is: " .. ITEM_WHAT[it.Type]) or "", WHITE },
-					{ "Stats: " .. (K.statText(it.Stat) ~= "" and K.statText(it.Stat) or "none"), K.GREEN } }
-				if det[1][1] == "" then table.remove(det, 1) end
-				if next(it.CollectionBonus or {}) then det[#det + 1] = { "Collection bonus: " .. K.statText(it.CollectionBonus), C.sub } end
-				if WEAR[it.Type] then det[#det + 1] = { tostring(WEAR[it.Type]), C.sub } end
-				det[#det + 1] = { "Where to get it:", WHITE }
-				for _, w in ipairs(fromList[id] or {}) do det[#det + 1] = { "  • " .. w, BLUE } end
-				if it.ShopExclusive and it.ShardPrice then det[#det + 1] = { "  • Exclusive Shop: " .. fmt(it.ShardPrice) .. " Shards", BLUE } end
-				if not fromList[id] and not (it.ShopExclusive and it.ShardPrice) then det[#det + 1] = { "  • unknown", K.GREY } end
-				-- how those places work (from the SPTS wiki)
-				local hasPack, hasHunt = false, false
-				for _, w in ipairs(fromList[id] or {}) do
-					if w:find("^Pack") then hasPack = true end
-					if w:find("^Hunt") then hasHunt = true end
-				end
-				if hasPack then det[#det + 1] = { "Packs: Roll them at the Shard Collector (the park in the middle of the city) for Shards - x1, x3 or x9 at a time.", C.sub } end
-				if hasHunt then det[#det + 1] = { "Hunt: Gang enemies drop an armor piece 10% of the time (20% with the x2 Armor Drop gamepass).", C.sub } end
-				if it.ShopExclusive and it.ShardPrice then det[#det + 1] = { "Exclusive Shop: The Shop Keeper, across the street from the Shard Collector.", C.sub } end
-				if it.Limited then det[#det + 1] = { "Limited", GOLD } end
-				det[#det + 1] = { "Game ID: " .. tostring(id), K.GREY }
-				add(out.Items, { cat = TYPE_LABEL[it.Type], title = it.DisplayName or it.Name or tostring(id),
-					sub = tostring(it.Rarity or "?") .. " · " .. TYPE_LABEL[it.Type] .. ((it.Category and it.Category ~= it.Type) and (" · " .. it.Category) or ""),
-					rarity = it.Rarity, lines = K.statText and K.statText(it.Stat) or "", extra = where ~= "" and where or "Where: unknown",
-					image = tostring(it.Image or ""), total = K.statTotal and K.statTotal(it.Stat) or 0, tags = tostring(id), details = det })
-			end
-		end
-		table.sort(out.Items, function(a, b) if a.total ~= b.total then return a.total > b.total end return a.title < b.title end)
-
-		-- SKILLS (+ which quest unlocks what)
-		local unlocks = {}
-		local qCount = #num(d.Quest_INFO)
-		local WARN = { SpherePunch = "SpherePunchFS", BulletPunch = "BulletPunchFS", Teleport = "TeleportMS" }
-		for key, u in pairs(d.Unlocked_INFO or {}) do
-			if type(u) == "table" then
-				local nm = u.title or u.name or key
-				local q = tonumber(u.QuestNo) or 0
-				unlocks[q] = unlocks[q] and (unlocks[q] .. ", " .. nm) or nm
-				local cat = (u.catagory == "Tool" and "Tools") or (u.catagory == "SettingFrame" and "Settings") or "Skills"
-				local when = (q == 0) and "You have it from the start"
-					or (q > qCount and ("Main Quest #%d - not in the game yet"):format(q)) or ("Unlocked by Main Quest #%d"):format(q)
-				local warn = WARN[key] and d.WarnMsg and d.WarnMsg[WARN[key]]
-				add(out.Skills, { cat = cat, title = nm, sub = cat == "Skills" and ("Skill" .. (u.mobileName and (" · mobile button " .. u.mobileName) or "")) or cat:sub(1, -2),
-					subColor = BLUE, lines = when, extra = warn or "", q = q, tags = key,
-					image = SKILL_ICON[key] or (cat == "Skills" and screenIcon(key)) or (cat == "Settings" and GAME_ICONS.sun) or nil,
-					details = D({ when, K.GREEN }, { warn or "", Color3.fromRGB(255, 200, 90) },
-						{ u.mobileName and ("Mobile button: " .. u.mobileName) or "", C.sub },
-						{ u.defaultKey and ("PC key: " .. u.defaultKey) or "", C.sub }, { "Game name: " .. tostring(key), K.GREY }) })
-			end
-		end
-		table.sort(out.Skills, function(a, b) return a.q < b.q end)
-		for _, k in ipairs({ "FlyJP" }) do
-			if d.WarnMsg and d.WarnMsg[k] then add(out.Skills, { cat = "Skills", title = "Fly", sub = "Skill", subColor = BLUE, lines = "Unlocked by Jump Force", extra = d.WarnMsg[k], q = 99, image = screenIcon("Fly") }) end
-		end
-
-		-- QUESTS: Main (needs, tokens, unlocks) + Daily / Weekly
-		for _, n in ipairs(num(d.Quest_INFO)) do
-			local q = get(d.Quest_INFO, n)
-			local need = {}
-			for _, r in ipairs(num(q.Req)) do
-				local req = get(q.Req, r)
-				for k, v in pairs(req or {}) do
-					if k ~= "HeaderTxt" then
-						need[#need + 1] = NEED_NAME[k] and (fmt(v) .. " " .. NEED_NAME[k]) or (("defeat %s %s"):format(tostring(v), tostring(req.HeaderTxt or k):gsub("^Defeat ", "")))
-					end
-				end
-			end
-			local det = { #need > 0 and { "Needs:", WHITE } or { "Needs: nothing (starting quest)", K.GREEN } }
-			for _, x in ipairs(need) do det[#det + 1] = { "  • " .. x, K.GREEN } end
-			det[#det + 1] = { "Reward: " .. fmt(q.Reward or 0) .. " tokens", GOLD }
-			if unlocks[n] then det[#det + 1] = { "Unlocks: " .. unlocks[n], BLUE } end
-			add(out.Quests, { cat = "Main", title = "Main Quest #" .. n, sub = "Reward: " .. fmt(q.Reward or 0) .. " tokens", subColor = GOLD,
-				lines = #need > 0 and table.concat(need, " · ") or "(start)", extra = unlocks[n] and ("Unlocks: " .. unlocks[n]) or "", n = n, popSub = "Main quest",
-				image = GAME_ICONS.alert, details = det })
-		end
-		local dw = {}
-		for stat, panels in pairs(d.DailyandWeekliQuest_INFO or {}) do
-			for panel, qs in pairs(panels or {}) do
-				for key, q in pairs(qs or {}) do
-					local p = (panel == "DailyQuest") and "Daily" or "Weekly"
-					dw[#dw + 1] = { cat = p, title = ("%s: Train %s %s"):format(p, fmt(q.req or 0), stat), sub = "Reward: " .. fmt(q.reward or 0) .. " tokens",
-						subColor = GOLD, lines = "", extra = "VIP doubles the reward", n = (p == "Daily" and 100 or 200) + (q.layoutIndex or 0), tags = key, popSub = p .. " quest",
-						image = GAME_ICONS.skull, details = D({ ("Train %s %s"):format(fmt(q.req or 0), stat), K.GREEN },
-							{ "Reward: " .. fmt(q.reward or 0) .. " tokens (VIP: " .. fmt((q.reward or 0) * 2) .. ")", GOLD },
-							{ p == "Daily" and "Resets every day" or "Resets every week", C.sub }) }
-				end
-			end
-		end
-		table.sort(dw, function(a, b) return a.n < b.n end)
-		for _, e in ipairs(dw) do add(out.Quests, e) end
-
-		-- PACKS
-		for _, p in ipairs(num(d.Lootbox_INFO)) do
-			local box, total, list = get(d.Lootbox_INFO, p), 0, {}
-			for _, e in pairs(box or {}) do if type(e) == "table" and e.itemName then total = total + (tonumber(e.chance) or 0) list[#list + 1] = e end end
-			table.sort(list, function(a, b) return (tonumber(a.chance) or 0) > (tonumber(b.chance) or 0) end)
-			local parts, pics = {}, {}
-			for _, e in ipairs(list) do
-				local pct = total > 0 and string.format("%.3g", (tonumber(e.chance) or 0) / total * 100) or "?"
-				parts[#parts + 1] = ("%s %s%%"):format(itemName(e.itemName), pct)
-				local it = items[e.itemName] or {}
-				pics[#pics + 1] = { image = tostring(it.Image or ""), text = itemName(e.itemName) .. "\n" .. pct .. "%", rarity = it.Rarity }
-			end
-			local rare = list[#list] and items[list[#list].itemName]
-			add(out.Packs, { cat = "Packs", title = "Pack " .. p, sub = "Price: " .. fmt(get(d.RollRNGPrice, p) or 0) .. " shards", subColor = BLUE,
-				lines = table.concat(parts, " · "), extra = "At the Shard Collector (Mystery Merchant)", image = rare and tostring(rare.Image or "") or nil,
-				rarity = rare and rare.Rarity, pics = pics,
-				details = D({ "Price: " .. fmt(get(d.RollRNGPrice, p) or 0) .. " shards an open", GOLD }, { "At the Shard Collector (Mystery Merchant)", C.sub },
-					{ "What it can give:", WHITE }) })
-		end
-
-		-- HUNT: the NPC tiers, where they are, their set + bonus
-		for _, s in ipairs(num(d.Set_INFO)) do
-			local set = get(d.Set_INFO, s)
-			local area = get(d.NPC_Area_INFO, s)
-			local names, pics = {}, {}
-			for _, id in ipairs(set.SetItems or {}) do
-				names[#names + 1] = itemName(id)
-				local it = items[id] or {}
-				pics[#pics + 1] = { image = tostring(it.Image or ""), text = itemName(id), rarity = it.Rarity }
-			end
-			local head = items["Head" .. s]
-			add(out.Hunt, { cat = "Hunt", title = tostring(set.Name), sub = ("Tier %d · %s"):format(s, area and area.Name or "?"), subColor = BLUE,
-				lines = "Set bonus: " .. (K.statText and K.statText(set.SetBonus) or ""), extra = "Drops: " .. table.concat(names, ", "),
-				image = head and tostring(head.Image or "") or nil, rarity = head and head.Rarity, pics = pics,
-				details = D({ ("Tier %d"):format(s), WHITE }, { "Where: " .. tostring(area and area.Name or "?"), BLUE },
-					{ "Set bonus (all 5 items): " .. (K.statText and K.statText(set.SetBonus) or ""), K.GREEN }, { "Drops:", WHITE }) })
-		end
-
-		-- NPC: every enemy of the game. Names, tiers, areas, the drops and the set bonus come from the game's Hunt data; the
-		-- recommended stats and the shard / armor rates come from the board above each spawn (Workspace.MonsterSpawns).
-		do
-			local boards = {}
-			local folder = workspace:FindFirstChild("MonsterSpawns")
-			for _, spawnF in ipairs(folder and folder:GetChildren() or {}) do
-				local gui = spawnF:FindFirstChild("DropRate_BBGUI", true)
-				if gui then
-					local function txt(n)
-						local l = gui:FindFirstChild(n, true)
-						if l and (l:IsA("TextLabel") or l:IsA("TextButton")) then return (l.Text:gsub("<[^>]->", "")) end
-						return ""
-					end
-					local nm = txt("Name_Txt")
-					if nm ~= "" then
-						boards[nm:lower()] = {
-							name = nm, tier = tonumber(txt("Tier_Txt"):match("(%d+)")), req = SPTS.parse(txt("Req_Txt"):match(":%s*([%d%.]+%a*)")),
-							shard = txt("Shard"):match("([%d%.]+%%)"), armor = txt("Armor"):match("([%d%.]+%%)"),
-						}
-					end
-				end
-			end
-			local HUB_NPC = { Bully = true, Gangster = true, Crusher = true, Scarface = true, ["The Bolt"] = true, Primal = true,
-				Rogue = true, Slayer = true, Champion = true, Overlord = true }
-			local used = {}
-			local function npcEntry(name, tier, areaName, set, s)
-				local board = boards[name:lower()]
-				used[name:lower()] = true
-				local needs = SPTS.huntNeeds and SPTS.huntNeeds[name]
-				local rec = board and board.req and (fmt(board.req) .. " TP") or nil
-				local pics = {}
-				for _, id in ipairs(set and set.SetItems or {}) do
-					local it = items[id] or {}
-					pics[#pics + 1] = { image = tostring(it.Image or ""), text = itemName(id), rarity = it.Rarity }
-				end
-				local det = D(
-					{ "Where: " .. (areaName or "unknown"), BLUE },
-					{ "Tier: " .. tostring(tier or "?"), WHITE },
-					{ "Recommended stats: " .. (rec and (rec .. " (your Fist Strength + Body Toughness added together)")
-						or "not loaded yet - go near it once so the game shows it"), K.GREEN },
-					{ needs and ("Hub minimum: %s Body Toughness + %s Fist Strength (Auto Kill waits until you have both)"):format(fmt(needs.bt), fmt(needs.fs)) or "", C.sub },
-					{ board and board.shard and ("Shard drop: " .. board.shard .. " (the sign above it)") or "", GOLD },
-					{ board and board.armor and ("Armor drop: " .. board.armor .. " per kill (the sign above it)") or "", GOLD },
-					{ set and next(set.SetBonus or {}) and ("Set bonus (all 5 items): " .. K.statText(set.SetBonus)) or "", K.GREEN },
-					{ "Tip: Fighting uses Fist Strength + Body Toughness only - Psychic, Speed and Jump don't help (the hub's notes).", C.sub },
-					{ "Tip: Body Toughness blocks punches. In fights, 10x the other side's Body Toughness in Fist Strength can kill in one hit (wiki).", C.sub },
-					{ "Tip: Gang enemies drop one armor piece of their set: 10% a kill, 20% with the x2 Armor Drop Chance gamepass (wiki).", C.sub },
-					{ HUB_NPC[name] and ("Tip: Hunt tab > Auto Kill > Target > " .. name .. " hunts it. If you die there, it respawns and goes back.") or "", C.sub },
-					{ "Drops:", WHITE })
-				local head = s and items["Head" .. s]
-				add(out.NPC, { cat = "NPC", title = name, sub = ("Tier %s · %s"):format(tostring(tier or "?"), areaName or "unknown area"), subColor = BLUE,
-					lines = "Recommended: " .. (rec or "not loaded yet"),
-					extra = ("Shard %s · Armor %s"):format(board and board.shard or "?", board and board.armor or "?"),
-					image = head and tostring(head.Image or "") or nil, rarity = head and head.Rarity, pics = pics, details = det,
-					n = tonumber(tier) or 99, tags = name .. " " .. (areaName or "") .. " enemy monster npc" })
-			end
-			for _, s in ipairs(num(d.Set_INFO)) do
-				local set = get(d.Set_INFO, s)
-				local area = get(d.NPC_Area_INFO, s)
-				npcEntry(tostring(set.Name), s, area and area.Name or nil, set, s)
-			end
-			for _, bd in pairs(boards) do   -- (any enemy the game has a board for but no Hunt set)
-				if not used[bd.name:lower()] then npcEntry(bd.name, bd.tier, nil, nil, nil) end
-			end
-			table.sort(out.NPC, function(x, y) if x.n ~= y.n then return x.n < y.n end return x.title < y.title end)
-		end
-
-		-- RANKS (from the wiki - the game's data doesn't have them)
-		for ri = 1, #RANK_ICON do
-			local req = RANK_REQ[ri] or {}
-			local tp = req[2] and fmt(req[2]) or (ri == 1 and "-" or "unknown")
-			local alive = req[3] and hms(req[3]) or (ri == 1 and "-" or "unknown")
-			local mult = rankMult(ri)
-			add(out.Ranks, { cat = "Ranks", title = "Rank " .. rankName(ri), sub = ("Rank %d · power x%s"):format(ri, mult), subColor = GOLD,
-				lines = ("Total Power %s · alive %s"):format(tp, alive),
-				extra = req[2] and "Dying resets your alive time." or "Requirements not known yet",
-				image = RANK_ICON[ri], tags = "x" .. mult,
-				details = D({ ("Power multiplier: x%s"):format(mult), K.GREEN }, { "Total Power (all 5 stats added): " .. tp, GOLD },
-					{ "Alive time in one go: " .. alive, WHITE },
-					{ "Dying resets your alive time (it carries over between servers).", C.sub },
-					{ ri >= 10 and "Ranks 10+ all show x2.8 in the game right now - the top ones are probably not finished yet." or "", K.GREY }) })
-		end
-		return out
-	end
-	local function all() if not cache then cache = build() end return cache end
-	-- the Ranks page's first card: YOUR rank, alive time and the next rank (fresh every time the page draws)
-	local function youCard()
-		local pd
-		pcall(function() local g = getrenv and getrenv()._G pd = g and g.ClientPlrData end)
-		if type(pd) ~= "table" then pcall(function() pd = _G.ClientPlrData end) end
-		if type(pd) ~= "table" or not pd.Rank then
-			return { cat = "Ranks", title = "Your rank", sub = "can't read it yet", lines = "", extra = "", image = GAME_ICONS.rank }
-		end
-		local r, alive = tonumber(pd.Rank) or 1, tonumber(pd.AliveTime) or 0
-		local total = 0
-		for _, st in ipairs(SPTS.STATS) do local ok, v = pcall(SPTS.read, st) if ok and v then total = total + v end end
-		local nxt = RANK_REQ[r + 1]
-		local need = "Next: unknown"
-		if nxt and nxt[2] then
-			local parts = {}
-			parts[#parts + 1] = total >= nxt[2] and "Total Power ✓" or ("Total Power %s / %s"):format(fmt(total), fmt(nxt[2]))
-			parts[#parts + 1] = alive >= nxt[3] and "alive time ✓" or ("alive %s more"):format(hms(nxt[3] - alive))
-			need = ("Next: Rank %s - %s"):format(nxt[1], table.concat(parts, " · "))
-		end
-		return { cat = "Ranks", title = ("You: Rank %s (%d)"):format(rankName(r), r), sub = ("power x%s · alive %s"):format(rankMult(r), hms(alive)),
-			subColor = K.GREEN, lines = need, extra = "Showing: Rank " .. rankName(tonumber(pd.SelectedRank) or r) .. " · dying resets the alive time",
-			image = RANK_ICON[r], details = D({ ("Your rank: %s (%d) - power x%s"):format(rankName(r), r, rankMult(r)), K.GREEN },
-				{ "Alive time now: " .. hms(alive), WHITE }, { "Total Power: " .. fmt(total), GOLD }, { need, BLUE }) }
-	end
-
-	---------------------------------------------------------------- the big pop-up (click a card)
-	local function popup(e)
-		local pg = pages["Wiki"]
-		if not pg or pg:FindFirstChild("WORST_WikiPopup") then return end
-		local function tw(o, props, t, st, dir)
-			TweenService:Create(o, TweenInfo.new(t, st or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props):Play()
-		end
-		local dim = new("TextButton", { Name = "WORST_WikiPopup", Position = UDim2.fromOffset(295, 77), Size = UDim2.fromOffset(1122, 774),
-			BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, ZIndex = 40 }, pg)
-		corner(dim, UDim.new(0, 22))
-		tw(dim, { BackgroundTransparency = 0.45 }, 0.25)
-		local TS = game:GetService("TextService")
-		local P, GAP, LW = 16, 6, 132          -- padding, space between rows, width of the label column
-		local PW = e.cf and 880 or 600         -- spots: 3D view on the left, details on the right
-		local COLX = e.cf and (P + 508 + P) or P   -- where the header + rows start
-		local CW = PW - COLX - P               -- width of that column
-		local LABEL_C = Color3.fromRGB(185, 185, 185)
-		-- a quiet outline (the hub's cards use the same grey, a bit see-through here so it isn't busy)
-		local function soft(st) if st then st.Transparency = 0.5 end return st end
-
-		---------------- 1) the details -> tidy rows ({ label, value, colour })
-		local det = e.details or D({ e.lines or "", K.GREEN }, { e.extra or "", C.sub })
-		-- YOU GAIN: the area's gain x your own multiplier of that stat (read now)
-		if e.give and e.statKey then
-			local mult
-			for _, st in ipairs(SPTS.STATS) do
-				if st.key == e.statKey then
-					local ok, t = pcall(SPTS.mult, st)
-					mult = ok and t and SPTS.parse((t:gsub("^%s*[xX]", "")))
-				end
-			end
-			local copy = table.clone(det)
-			table.insert(copy, math.min(2, #copy + 1), { mult and ("You gain: %s %s per tick (x%s × your x%s)"):format(
-				fmt(e.give * mult), e.statKey, fmt(e.give), fmt(mult)) or "You gain: can't read your multiplier yet", GOLD })
-			det = copy
-		end
-		local hasPics = e.pics and #e.pics > 0
-		local picsTitle
-		local rows = {}
-		for _, d2 in ipairs(det) do
-			local t, col = tostring(d2[1] or ""), d2[2]
-			local bullet = t:match("^%s*•%s*(.+)$")
-			local last = rows[#rows]
-			if bullet and last and last.list then
-				last.list[#last.list + 1] = bullet          -- "  • x" lines join the row above them ("Needs", "Where to get it")
-				last.col = last.col or col
-			elseif t ~= "" and t ~= e.sub then           -- (a line that only repeats the header is left out)
-				local lab, val = t:match("^([^:]+):%s*(.*)$")
-				if lab and #lab <= 32 then
-					if val == "" then rows[#rows + 1] = { label = lab, list = {} }
-					else rows[#rows + 1] = { label = lab, value = val, col = col } end
-				else
-					rows[#rows + 1] = { value = t, col = col }   -- a sentence: one full-width row
-				end
-			end
-		end
-		local kept = {}
-		for _, r in ipairs(rows) do
-			if r.list and #r.list == 0 then
-				if hasPics then picsTitle = picsTitle or r.label   -- ("What it can give:" / "Drops:" -> the title of the picture row)
-				else r.value = "none" r.list = nil kept[#kept + 1] = r end
-			else
-				kept[#kept + 1] = r
-			end
-		end
-		rows = kept
-		local rowsH = 0
-		for i, r in ipairs(rows) do
-			r.text = r.list and table.concat(r.list, "\n") or r.value
-			local vw = r.label and (CW - 24 - LW) or (CW - 24)
-			local sz = TS:GetTextSize(r.text, 14, Enum.Font.GothamBold, Vector2.new(vw, 10000))
-			r.h = math.max(18, math.ceil(sz.Y)) + 16
-			rowsH = rowsH + r.h + (i > 1 and GAP or 0)
-		end
-
-		---------------- 2) the panel (sized to what's inside)
-		local HEAD = 64
-		local PICS_H = hasPics and (10 + 22 + 146) or 0
-		local PH, boxH
-		if e.cf then
-			PH = P + 440 + P
-			boxH = PH - (P + HEAD + 10) - (10 + 48 + P)        -- (room for the Teleport There button under the rows)
-		else
-			boxH = math.min(rowsH, 640 - (P + HEAD + 10) - PICS_H - P)
-			PH = P + HEAD + (#rows > 0 and (10 + boxH) or 0) + PICS_H + P
-		end
-		local panel = new("TextButton", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(PW, PH),
-			BackgroundColor3 = C.panel, Text = "", AutoButtonColor = false, ZIndex = 41 }, dim)
-		corner(panel, UDim.new(0, 18))
-		stroke(panel, K.RARITY[e.rarity] or C.stroke, 1.5)
-		local sc = new("UIScale", { Scale = 0.3 }, panel)
-		tw(sc, { Scale = 1 }, 0.35, Enum.EasingStyle.Back)
-		local function close()
-			tw(sc, { Scale = 0.3 }, 0.18, Enum.EasingStyle.Back, Enum.EasingDirection.In)
-			tw(dim, { BackgroundTransparency = 1 }, 0.2)
-			task.delay(0.2, function() dim:Destroy() end)
-		end
-		dim.MouseButton1Click:Connect(close)
-		-- while the pop-up is open the Wiki page behind it can't scroll (the 3D view's scroll-to-zoom was scrolling the page too)
-		local frozen = {}
-		for _, sf in ipairs(pg:GetDescendants()) do
-			if sf:IsA("ScrollingFrame") and sf.ScrollingEnabled and not sf:IsDescendantOf(dim) then
-				frozen[#frozen + 1] = sf
-				sf.ScrollingEnabled = false
-			end
-		end
-		dim.Destroying:Connect(function()
-			for _, sf in ipairs(frozen) do pcall(function() sf.ScrollingEnabled = true end) end
-		end)
-
-		---------------- 3) the header: one row card (round picture badge, title, sub, X)
-		local head = new("Frame", { Position = UDim2.fromOffset(COLX, P), Size = UDim2.fromOffset(CW, HEAD), BackgroundColor3 = C.card, BorderSizePixel = 0 }, panel)
-		corner(head, UDim.new(0, 14))
-		soft(stroke(head, C.stroke, 1))
-		local tx = 14
-		if e.image and e.image ~= "" then
-			local b = new("Frame", { Position = UDim2.fromOffset(10, 10), Size = UDim2.fromOffset(44, 44), BackgroundColor3 = C.iconBg, BorderSizePixel = 0 }, head)
-			corner(b, UDim.new(1, 0))
-			stroke(b, K.RARITY[e.rarity] or C.stroke, 1)
-			new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(32, 32),
-				BackgroundTransparency = 1, Image = e.image, ScaleType = Enum.ScaleType.Fit }, b)
-			tx = 64
-		end
-		local tl = K.txt(head, e.title or "", tx, 11, CW - tx - 52, 22, 17, C.text, Enum.Font.GothamBold, Enum.TextXAlignment.Left)
-		tl.TextTruncate = Enum.TextTruncate.AtEnd
-		local sl = K.txt(head, e.popSub or e.sub or "", tx, 34, CW - tx - 52, 18, 13, e.subColor or K.RARITY[e.rarity] or C.sub, Enum.Font.GothamMedium, Enum.TextXAlignment.Left)
-		sl.TextTruncate = Enum.TextTruncate.AtEnd
-		local x = new("TextButton", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(30, 30),
-			BackgroundColor3 = C.iconBg, Text = "X", TextColor3 = C.text, TextSize = 14, Font = Enum.Font.GothamBold, AutoButtonColor = false, ZIndex = 43 }, head)
-		corner(x, UDim.new(1, 0))
-		stroke(x, C.stroke, 1)
-		if K.squish then K.squish(x) end
-		x.MouseButton1Click:Connect(close)
-
-		---------------- 4) the 3D view + Teleport There (Training Spots only)
-		if e.cf then
-			-- 3D LIVE VIEW: copies of the map pieces around the spot, with a camera circling them (drag to turn it)
-			local VW, VH = 508, 440
-			local vp = new("ViewportFrame", { Position = UDim2.fromOffset(P, P), Size = UDim2.fromOffset(VW, VH), Active = true,
-				BackgroundColor3 = C.window, Ambient = Color3.fromRGB(170, 170, 175), LightColor = WHITE,
-				LightDirection = Vector3.new(-0.5, -1, -0.6) }, panel)
-			corner(vp, UDim.new(0, 14))
-			soft(stroke(vp, C.stroke, 1))
-			local hint = K.txt(vp, "Building the view...", 0, VH / 2 - 15, VW, 30, 14, C.sub)
-			local cam = new("Camera", { FieldOfView = 50 }, vp)
-			vp.CurrentCamera = cam
-			local center = e.cf.Position
-			local angle, pitch, dragging, lastPos, dist = 0, 0.45, false, nil, 75
-			local R, MAX = 60, 500
-			task.spawn(function()
-				local params = OverlapParams.new()
-				params.FilterType = Enum.RaycastFilterType.Exclude
-				local skip = {}
-				for _, pl in ipairs(Players:GetPlayers()) do if pl.Character then skip[#skip + 1] = pl.Character end end
-				params.FilterDescendantsInstances = skip
-				local ok, parts = pcall(function() return workspace:GetPartBoundsInRadius(center, R, params) end)
-				parts = ok and parts or {}
-				table.sort(parts, function(a, b) return (a.Position - center).Magnitude < (b.Position - center).Magnitude end)
-				local model = new("Model", {}, vp)
-				local n = 0
-				for i, part in ipairs(parts) do
-					if not vp.Parent then return end
-					if n >= MAX then break end
-					if part.Transparency < 1 and not part:IsA("Terrain") then
-						local c
-						pcall(function()
-							local was = part.Archivable
-							part.Archivable = true
-							c = part:Clone()
-							part.Archivable = was
-						end)
-						if c then
-							for _, ch in ipairs(c:GetDescendants()) do
-								if not (ch:IsA("DataModelMesh") or ch:IsA("Decal") or ch:IsA("SurfaceAppearance") or ch:IsA("BasePart")) then
-									pcall(function() ch:Destroy() end)
-								end
-							end
-							c.Anchored = true
-							c.Parent = model
-							n = n + 1
-						end
-					end
-					if i % 60 == 0 then task.wait() end   -- (a few at a time: no freeze)
-				end
-				-- YOUR AVATAR standing where you'd be (a copy of your character; a green ball if it can't be copied)
-				local me
-				pcall(function()
-					local ch = player.Character
-					if not ch then return end
-					local was = ch.Archivable
-					ch.Archivable = true
-					me = ch:Clone()
-					ch.Archivable = was
-				end)
-				if me then
-					for _, d2 in ipairs(me:GetDescendants()) do
-						if d2:IsA("BaseScript") or d2:IsA("Sound") or d2:IsA("ParticleEmitter") or d2:IsA("Trail") or d2:IsA("Beam")
-							or d2:IsA("BillboardGui") or d2:IsA("ForceField") or d2:IsA("Tool") then
-							pcall(function() d2:Destroy() end)
-						elseif d2:IsA("BasePart") then
-							d2.Anchored = true
-						end
-					end
-					pcall(function() me:PivotTo(e.cf) end)
-					me.Parent = model
-				else
-					new("Part", { Shape = Enum.PartType.Ball, Size = Vector3.new(3, 3, 3), Material = Enum.Material.Neon,
-						Color = Color3.fromRGB(73, 211, 31), Anchored = true, CFrame = CFrame.new(center + Vector3.new(0, 2, 0)) }, model)
-				end
-				hint.Text = (n == 0) and "Not loaded on your game yet - go near it once (or use Teleport There)." or ""
-			end)
-			vp.InputBegan:Connect(function(i)
-				if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-					dragging, lastPos = true, i.Position
-				end
-			end)
-			vp.InputChanged:Connect(function(i)
-				if i.UserInputType == Enum.UserInputType.MouseWheel then
-					dist = math.clamp(dist * (1 - i.Position.Z * 0.12), 20, 220)   -- (scroll = zoom)
-				end
-			end)
-			local c1 = UserInputService.InputEnded:Connect(function(i)
-				if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then dragging = false end
-			end)
-			local c2 = UserInputService.InputChanged:Connect(function(i)
-				if dragging and lastPos and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-					local d = i.Position - lastPos   -- (the change since last time: works for mouse AND touch)
-					lastPos = i.Position
-					angle = angle + d.X * 0.01   -- (drag left = the view turns left)
-					pitch = math.clamp(pitch + d.Y * 0.006, 0.05, 1.4)
-				end
-			end)
-			local c3
-			c3 = game:GetService("RunService").RenderStepped:Connect(function(dt)
-				if not vp.Parent then c1:Disconnect() c2:Disconnect() c3:Disconnect() return end
-				if not dragging then angle = angle + dt * 0.25 end
-				local pos = center + Vector3.new(math.cos(angle) * math.cos(pitch), math.sin(pitch), math.sin(angle) * math.cos(pitch)) * dist
-				cam.CFrame = CFrame.lookAt(pos, center)
-			end)
-			local hintBar = K.txt(vp, "Drag to turn · scroll to zoom", 0, VH - 26, VW, 18, 12, K.GREY)
-			hintBar.ZIndex = 2
-			local tp = new("TextButton", { Position = UDim2.fromOffset(COLX, PH - P - 48), Size = UDim2.fromOffset(CW, 48), BackgroundColor3 = C.iconBg,
-				Text = "Teleport There", TextColor3 = C.text, TextSize = 16, Font = Enum.Font.GothamBold, AutoButtonColor = false, ZIndex = 42 }, panel)
-			corner(tp, UDim.new(0, 12))
-			stroke(tp, C.stroke, 1.5)
-			if K.squish then K.squish(tp) end
-			tp.MouseButton1Click:Connect(function()
-				local char = player.Character
-				local hrp = char and char:FindFirstChild("HumanoidRootPart")
-				if not hrp then return end
-				hrp.AssemblyLinearVelocity = Vector3.zero
-				SPTS.moveTo("Wiki Teleport There", hrp, e.cf, true)
-				tp.Text = "Teleported!"
-				task.delay(1.5, function() if tp.Parent then tp.Text = "Teleport There" end end)
-			end)
-		end
-
-		---------------- 5) the rows (label on the left, value on the right; scrolls only when there are too many)
-		if #rows > 0 then
-			local box = new("ScrollingFrame", { Position = UDim2.fromOffset(COLX, P + HEAD + 10), Size = UDim2.fromOffset(CW, boxH),
-				BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = C.stroke,
-				CanvasSize = UDim2.fromOffset(0, rowsH), ScrollingDirection = Enum.ScrollingDirection.Y }, panel)
-			new("UIListLayout", { Padding = UDim.new(0, GAP), SortOrder = Enum.SortOrder.LayoutOrder }, box)
-			local rw = (rowsH > boxH) and (CW - 8) or CW   -- (leave room for the scroll bar)
-			for i, r in ipairs(rows) do
-				local f = new("Frame", { LayoutOrder = i, Size = UDim2.fromOffset(rw, r.h), BackgroundColor3 = C.card, BorderSizePixel = 0 }, box)
-				corner(f, UDim.new(0, 10))
-				soft(stroke(f, C.stroke, 1))
-				if r.label then
-					K.txt(f, r.label, 12, 8, LW - 8, r.h - 16, 13, LABEL_C, Enum.Font.GothamMedium, Enum.TextXAlignment.Left).TextYAlignment = Enum.TextYAlignment.Top
-					K.txt(f, r.text, 12 + LW, 8, rw - 24 - LW, r.h - 16, 14, r.col or C.text, Enum.Font.GothamBold, Enum.TextXAlignment.Left).TextYAlignment = Enum.TextYAlignment.Top
-				else
-					K.txt(f, r.text, 12, 8, rw - 24, r.h - 16, 14, r.col or C.sub, Enum.Font.GothamBold, Enum.TextXAlignment.Left).TextYAlignment = Enum.TextYAlignment.Top
-				end
-			end
-		end
-
-		---------------- 6) a row of small pictures (pack contents, set items)
-		if hasPics then
-			local y0 = PH - P - 146 - 22
-			K.txt(panel, picsTitle or "Contents", P + 4, y0, PW - 2 * P, 18, 13, LABEL_C, Enum.Font.GothamMedium, Enum.TextXAlignment.Left)
-			local strip = new("ScrollingFrame", { Position = UDim2.fromOffset(P, y0 + 22), Size = UDim2.fromOffset(PW - 2 * P, 146),
-				BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = C.stroke,
-				ScrollingDirection = Enum.ScrollingDirection.X, CanvasSize = UDim2.fromOffset(#e.pics * 114 - 6, 0) }, panel)
-			new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, strip)
-			for i, pc in ipairs(e.pics) do
-				local f = new("Frame", { LayoutOrder = i, Size = UDim2.fromOffset(108, 138), BackgroundColor3 = C.card, BorderSizePixel = 0 }, strip)
-				corner(f, UDim.new(0, 10))
-				stroke(f, K.RARITY[pc.rarity] or C.stroke, 1)
-				local s2 = new("UIScale", { Scale = 0 }, f)
-				task.delay(0.15 + i * 0.05, function() if s2.Parent then tw(s2, { Scale = 1 }, 0.35, Enum.EasingStyle.Back) end end)
-				new("ImageLabel", { Position = UDim2.fromOffset(20, 8), Size = UDim2.fromOffset(68, 68), BackgroundTransparency = 1,
-					Image = pc.image or "", ScaleType = Enum.ScaleType.Fit }, f)
-				K.txt(f, pc.text or "", 4, 80, 100, 54, 12, C.text, Enum.Font.GothamBold)
-			end
-		end
-	end
-	-- the whole card is a button that opens the pop-up
-	local function clickable(f, e)
-		local b = new("TextButton", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", ZIndex = 5 }, f)
-		b.MouseButton1Click:Connect(function() popup(e) end)
-	end
-
-	---------------------------------------------------------------- one card
-	local function wideCard(g, i, e)
-		local f = K.cardFrame(g, i, e.rarity)
-		local x = 14
-		local img
-		if e.image and e.image ~= "" then
-			img = new("ImageLabel", { Position = UDim2.fromOffset(10, 12), Size = UDim2.fromOffset(84, 84), BackgroundTransparency = 1,
-				Image = e.image, ScaleType = Enum.ScaleType.Fit }, f)
-			x = 104
-		end
-		K.lively(f, img, i, e.rarity, true)
-		local w = 510 - x - 12
-		K.txt(f, e.title, x, 8, w, 22, 16, Color3.new(1, 1, 1), Enum.Font.GothamBold, Enum.TextXAlignment.Left)
-		K.txt(f, e.sub or "", x, 30, w, 18, 13, e.subColor or (K.RARITY[e.rarity] or C.sub), Enum.Font.GothamMedium, Enum.TextXAlignment.Left)
-		K.txt(f, e.lines or "", x, 48, w, 34, 13, K.GREEN, Enum.Font.GothamBold, Enum.TextXAlignment.Left)
-		K.txt(f, e.extra or "", x, 82, w, 30, 12, K.GREY, nil, Enum.TextXAlignment.Left)
-		clickable(f, e)
-	end
-	-- ITEMS: what each type is (from the SPTS wiki) + the guide cards on top of the Items page
-	ITEM_WHAT = {
-		Wing = "A pair of wings for your wing slot. Your first pair (Beginner Wings) comes from a Main Quest; more come from Shard Collector packs or the Exclusive Shop.",
-		Armor = "An armor piece - armor gives you extra health (HP). Each gang has its own 5-piece set (Helmet, Shoulders, Body, Hands, Legs); stronger gangs drop better armor.",
-		Aura = "A Presence aura - it multiplies how much Fist Strength, Body Toughness and Psychic Power you gain. You wear one at a time.",
-	}
-	local function guide(title, image, lines, extra, det)
-		return { cat = "Guide", title = title, sub = "Guide - press to read", subColor = GOLD, image = image, lines = lines, extra = extra, details = det }
-	end
-	GUIDE.Items = {
-		All = guide("About items", GAME_ICONS.alert, "Wings, Armor, Presence", "Where they come from, Shards, packs", bullets({
-			{ "Types: Wings, Armor and Presence auras.", WHITE },
-			{ "To wear: " .. WEAR.Wing:gsub("^Wear: ", "Wings ") .. ", " .. WEAR.Armor:gsub("^Wear: ", "Armor ") .. ", " .. WEAR.Aura:gsub("^Wear: ", "Presence ") .. ".", C.sub },
-			{ "Where from:", WHITE } }, {
-			"Shard Collector packs (Shards) - wings and Presence auras",
-			"Gang enemies (Hunt) - armor sets",
-			"Exclusive Shop (Shop Keeper) - for Shards",
-			"A Main Quest - your first wings (Beginner Wings)" }, K.GREEN)),
-		Wing = guide("About wings", GAME_ICONS.shard, "Packs or the Exclusive Shop", "Every pack has one pair of wings", D(
-			{ "First pair: Beginner Wings, a Main Quest reward.", WHITE },
-			{ "More: Shard Collector packs, or the Exclusive Shop (Shop Keeper).", WHITE },
-			{ "Packs: Every pack has one pair of wings - it's the most likely item in that pack.", K.GREEN },
-			{ "To wear: " .. WEAR.Wing:gsub("^Wear: ", ""), C.sub })),
-		Armor = guide("About armor", GAME_ICONS.skull, "Dropped by gang enemies", "10% a kill (20% with x2 gamepass)", D(
-			{ "What it does: Gives you extra health (HP).", WHITE },
-			{ "Sets: Each of the 10 gangs (Bully up to Overlord) has its own 5-piece set: Helmet, Shoulders, Body, Hands, Legs. Stronger gangs drop better armor.", WHITE },
-			{ "Drop chance: 10% a kill. With the x2 Armor Drop Chance gamepass: 20% (the sign above the gang shows it).", K.GREEN },
-			{ "Note: The Hunt Index always shows the base chance.", C.sub },
-			{ "Also: The Exclusive Shop sells some.", C.sub },
-			{ "To wear: " .. WEAR.Armor:gsub("^Wear: ", ""), C.sub })),
-		Presence = guide("About Presence", GAME_ICONS.sun, "Multiplies FS, BT and PP gains", "One at a time", D(
-			{ "What it does: Multiplies how much Fist Strength, Body Toughness and Psychic Power you gain.", WHITE },
-			{ "Example: Same dumbbell - no aura 1, Eye of Abyss 1.05, Singularity 2.42 (tested by the wiki).", K.GREEN },
-			{ "Where from: Shard Collector packs (each pack has two, rarer than its wings) or the Exclusive Shop. Singularity is not from a pack.", WHITE },
-			{ "Turn off: Disable Presence in Settings (unlocked by a Main Quest).", C.sub },
-			{ "To wear: " .. WEAR.Aura:gsub("^Wear: ", ""), C.sub })),
-	}
-
-	local function picCard(g, i, e)
-		local f = K.cardFrame(g, i, e.rarity)
-		local img = new("ImageLabel", { Position = UDim2.fromOffset((160 - 84) / 2, 6), Size = UDim2.fromOffset(84, 84), BackgroundTransparency = 1,
-			Image = e.image or "", ScaleType = Enum.ScaleType.Fit }, f)
-		K.lively(f, img, i, e.rarity, true)
-		K.txt(f, e.title, 4, 92, 152, 30, 13, Color3.new(1, 1, 1), Enum.Font.GothamBold)
-		K.txt(f, e.sub or "", 4, 122, 152, 16, 11, K.RARITY[e.rarity] or C.sub, Enum.Font.GothamMedium)
-		K.txt(f, e.lines or "", 4, 138, 152, 30, 12, K.GREEN, Enum.Font.GothamBold)
-		K.txt(f, e.extra or "", 4, 168, 152, 48, 10, K.GREY)
-		clickable(f, e)
-	end
-
-	---------------------------------------------------------------- one page: search box + filters + cards
-	--   key = which list, filters = { "All", ... } (nil = none), pic = small picture cards, limit = most cards shown
-	local function page(name, key, filters, pic, limit)
-		return {
-			type = "gallery", name = "Wiki " .. name, noSave = true, height = 300,
-			build = function(row)
-				local CW, CH, PER = 510, 118, 2
-				if pic then CW, CH, PER = 160, 222, 6 end
-				local GAP, TOP = 12, 64
-				local box = new("TextBox", { Position = UDim2.fromOffset(22, 14), Size = UDim2.fromOffset(filters and 380 or 1020, 36),
-					BackgroundColor3 = Color3.fromRGB(28, 28, 28), Text = "", PlaceholderText = "Search " .. name .. "...",
-					PlaceholderColor3 = Color3.fromRGB(150, 150, 150), TextColor3 = Color3.new(1, 1, 1), TextSize = 15, Font = Enum.Font.Gotham,
-					ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left }, row)
-				corner(box, UDim.new(0, 12))
-				stroke(box, C.stroke, 1)
-				new("UIPadding", { PaddingLeft = UDim.new(0, 12) }, box)
-				local g = K.grid(row, TOP, CW, CH, GAP)
-				local filter = filters and filters[1] or "All"
-				local function render()
-					K.clearGrid(g)
-					local q = box.Text:lower():gsub("^%s+", ""):gsub("%s+$", "")
-					local list = {}
-					if key == "Search" then
-						if #q >= 2 then
-							for _, k in ipairs({ "Items", "Training", "Quests", "Skills", "Packs", "Hunt", "NPC", "Ranks" }) do
-								for _, e in ipairs(all()[k]) do if e.find:find(q, 1, true) then list[#list + 1] = e end end
-							end
-						end
-					else
-						if key == "Ranks" and q == "" then local ok, y = pcall(youCard) if ok and y then list[1] = y end end
-						if q == "" and GUIDE[key] and GUIDE[key][filter] then list[#list + 1] = GUIDE[key][filter] end   -- (the guide card comes first)
-						for _, e in ipairs(all()[key]) do
-							if (filter == "All" or e.cat == filter) and (q == "" or e.find:find(q, 1, true)) then list[#list + 1] = e end
-						end
-					end
-					local shown = math.min(#list, limit or 400)
-					for i = 1, shown do (pic and picCard or wideCard)(g, i, list[i]) end
-					if shown == 0 then
-						local empty = new("Frame", { LayoutOrder = 1, BackgroundTransparency = 1 }, g)
-						K.txt(empty, (key == "Search" and #q < 2) and "Type at least 2 letters - searches every page (items, quests, skills, packs, ...)."
-							or "Nothing found.", 0, 0, CW, CH, 14, C.sub)
-					elseif #list > shown then
-						local more = new("Frame", { LayoutOrder = shown + 1, BackgroundTransparency = 1 }, g)
-						K.txt(more, ("+%d more - type more to narrow it down"):format(#list - shown), 0, 0, CW, CH, 13, C.sub)
-						shown = shown + 1
-					end
-					K.fit(row, TOP, math.max(shown, 1), PER, CH, GAP)
-				end
-				local busy = 0
-				box:GetPropertyChangedSignal("Text"):Connect(function()
-					busy = busy + 1
-					local my = busy
-					task.delay(0.3, function() if my == busy then pcall(render) end end)   -- (waits until you stop typing)
-				end)
-				if filters then
-					K.pills(row, filters, 1066 - 22 - #filters * 118 + 8, 15, filters[1], function(n, dir)
-						filter = n
-						K.slideSwap(row, g, dir, render)
-					end)
-				end
-				task.defer(function() pcall(render) end)
-			end,
-		}
-	end
-
-	TAB_SCRIPTS.Wiki = { pages = {
-		{ name = "Search", entries = { page("everything", "Search", nil, false, 40) } },
-		{ name = "Training Spots", entries = { page("Training Spots", "Training", { "All", "Fist", "Body", "Psychic", "Gym", "Weights" }) } },
-		{ name = "Items", entries = { page("Items", "Items", { "All", "Wing", "Armor", "Presence" }, true) } },
-		{ name = "Quests", entries = { page("Quests", "Quests", { "Main", "Daily", "Weekly" }) } },
-		{ name = "Skills", entries = { page("Skills", "Skills", { "All", "Skills", "Tools", "Settings" }) } },
-		{ name = "Packs", entries = { page("Packs", "Packs") } },
-		{ name = "Hunt", entries = { page("Hunt", "Hunt") } },
-		{ name = "NPC", entries = { page("NPCs", "NPC") } },
-		{ name = "Ranks", entries = { page("Ranks", "Ranks") } },
-	} }
 end
 -- PLAYERS tab: pick anyone in the server, spectate them, see their stats, teleport to them.
 do
@@ -11821,6 +10791,19 @@ do
 	local NONE = "No other players"
 	local function nameOf(p)
 		return (p.DisplayName ~= p.Name) and (p.DisplayName .. " (@" .. p.Name .. ")") or p.Name
+	end
+	-- THE GRIND PLAYER (Sacrifice / Victory below, Special only): the player you picked. It stays that player even if they
+	-- leave (the list then shows someone else, but the grind waits for them - it never switches to a stranger by itself);
+	-- when they come back they're picked in the list again. Picking another name in the list switches it.
+	-- Only a name you PICK counts (like the old Grind Player list): the name the list shows by itself is never attacked.
+	local pickedId, pickedName = nil, nil
+	local function setPicked(t)
+		local p = t and plrOf[t]
+		if p then pickedId, pickedName = p.UserId, p.Name end
+	end
+	function SPTS.grindTarget()
+		local p = pickedId and Players:GetPlayerByUserId(pickedId)
+		return (p and p.Parent) and p or nil, pickedName
 	end
 	local playerRow
 	local function rebuild()
@@ -11835,6 +10818,9 @@ do
 		end
 		table.sort(options, function(a, b) return a:lower() < b:lower() end)
 		if #options == 0 then options[1] = NONE end
+		-- the grind player is (back) in the server: shown as picked again
+		local back = pickedId and Players:GetPlayerByUserId(pickedId)
+		if back and plrOf[nameOf(back)] then chosen = nameOf(back) end
 		-- the picked player left (or nobody was picked / "No other players"): the first name in the list is picked and shown
 		if not (chosen and plrOf[chosen]) then chosen = options[1] end
 		if playerRow and playerRow._refresh then playerRow._refresh(chosen) end
@@ -11858,9 +10844,8 @@ do
 		type = "dropdown", name = "Player", icon = "👤", options = options, default = options[1], width = 300, noSave = true,
 		desc = "Pick a player (type in the search box to find one fast).",
 		onOpen = rebuild,
-		callback = function(opt) chosen = opt end,
+		callback = function(opt) chosen = opt setPicked(opt) end,
 	}
-	chosen = options[1]
 
 	local spec, specRun = false, 0
 	local function camTo(hum)
@@ -12006,24 +10991,23 @@ if TAB_SCRIPTS.Hunt and TAB_SCRIPTS.Hunt.pages and TAB_SCRIPTS.Players then
 end
 
 do
--- GRIND (Hunt tab, "Reputation" page - Special only): two of YOUR accounts farm kills on each other.
+-- GRIND (Hunt tab, "Players" page - Special only): two of YOUR accounts farm kills on each other.
 --   Sacrifice: every minute it goes next to the picked player, uses R (Sphere Punch) on them once, then waits to get killed.
 --   Victory:   waits until the picked player turns Lawbreaker (or hits you), then Sphere Punches them until they're dead.
 -- Only WHILE it's actually doing something (going there + waiting to die / fighting) it comes first: Auto Train / Auto
 -- Quest / Auto Kill wait (SPTS.huntActive + SPTS.grindBusy). During the minute in between (the cooldown) they run as usual.
-if SPTS.SPECIAL and TAB_SCRIPTS.Hunt and TAB_SCRIPTS.Hunt.pages then
+if SPTS.SPECIAL and TAB_SCRIPTS.Hunt and TAB_SCRIPTS.Hunt.pages and TAB_SCRIPTS.Players then
 	local VIM = game:GetService("VirtualInputManager")
 	local RS = game:GetService("ReplicatedStorage")
 	local SAC_EVERY = 60   -- seconds between two sacrifices
-	local pick, sacOn, vicOn, sacRun, vicRun = nil, false, false, 0, 0
-	local opts = { "(pick a player)" }
-	local function refreshOpts()
-		table.clear(opts)
-		for _, p in ipairs(Players:GetPlayers()) do if p ~= player then opts[#opts + 1] = p.Name end end
-		if #opts == 0 then opts[1] = "(nobody else here)" end
+	local sacOn, vicOn, sacRun, vicRun = false, false, 0, 0
+	-- the player picked in "Player" at the top of this page (it stays them even if they leave: see SPTS.grindTarget)
+	local function target() return (SPTS.grindTarget and SPTS.grindTarget()) or nil end
+	local function noTargetText()
+		local nm = nil
+		if SPTS.grindTarget then nm = select(2, SPTS.grindTarget()) end
+		return nm and ("Waiting for %s to come back..."):format(nm) or "Pick your other account in Player first."
 	end
-	refreshOpts()
-	local function target() return pick and Players:FindFirstChild(pick) or nil end
 	local function partsOf(p)
 		local c = p and p.Character
 		return c and c:FindFirstChildOfClass("Humanoid"), c and c:FindFirstChild("HumanoidRootPart")
@@ -12060,18 +11044,12 @@ if SPTS.SPECIAL and TAB_SCRIPTS.Hunt and TAB_SCRIPTS.Hunt.pages then
 		SPTS.grindBusy = now
 		if now then SPTS.huntActive = true elseif was then SPTS.huntActive = false end
 	end
-	local info = { type = "info", name = "Grind Status", icon = "📊", noSave = true, desc = "Pick your other account, then turn one toggle on." }
+	local info = { type = "info", name = "Grind Status", icon = "📊", noSave = true, desc = "Pick your other account in Player, then turn one toggle on." }
 	local function say(t) if info._desc and info._desc.Text ~= t then info._desc.Text = t end end
 
-	local pickRow = {
-		type = "dropdown", name = "Grind Player", icon = "👤", options = opts, default = opts[1], width = 300, noSave = true,
-		desc = "Your other account (the one that gets killed / that kills you).",
-		onOpen = refreshOpts,
-		callback = function(o) pick = Players:FindFirstChild(o) and o or nil end,
-	}
 	local sacRow = {
 		type = "toggle", name = "Sacrifice", icon = "🩸", noSave = true,
-		desc = "Every minute: goes next to the Grind Player, uses R (Sphere Punch) on them once, then waits to get killed. In between, your other features keep running.",
+		desc = "Every minute: goes next to the picked Player, uses R (Sphere Punch) on them once, then waits to get killed. In between, your other features keep running.",
 		callback = function(v)
 			sacOn = v == true
 			sacRun = sacRun + 1
@@ -12084,7 +11062,7 @@ if SPTS.SPECIAL and TAB_SCRIPTS.Hunt and TAB_SCRIPTS.Hunt.pages then
 					local t = target()
 					local hum, hrp = partsOf(player)
 					local th, thrp = partsOf(t)
-					if not t then say("Pick the Grind Player first.")
+					if not t then say(noTargetText())
 					elseif not (hum and hrp and hum.Health > 0) or SPTS.tpHeld() then say("Waiting for you to respawn...")
 					elseif not (th and thrp and th.Health > 0) then say(("Waiting for %s..."):format(t.Name))
 					elseif os.clock() < nextAt then say(("Next sacrifice in %d s"):format(math.ceil(nextAt - os.clock())))
@@ -12112,7 +11090,7 @@ if SPTS.SPECIAL and TAB_SCRIPTS.Hunt and TAB_SCRIPTS.Hunt.pages then
 	}
 	local vicRow = {
 		type = "toggle", name = "Victory", icon = "🏆", noSave = true,
-		desc = "Waits until the Grind Player turns Lawbreaker (or hits you), then Sphere Punches them until they're dead. While waiting, your other features keep running.",
+		desc = "Waits until the picked Player turns Lawbreaker (or hits you), then Sphere Punches them until they're dead. While waiting, your other features keep running.",
 		callback = function(v)
 			vicOn = v == true
 			vicRun = vicRun + 1
@@ -12129,7 +11107,7 @@ if SPTS.SPECIAL and TAB_SCRIPTS.Hunt and TAB_SCRIPTS.Hunt.pages then
 						if lastHp and hum.Health < lastHp - 1 and thrp and hrp and (thrp.Position - hrp.Position).Magnitude < 60 then hitAt = os.clock() end
 						lastHp = hum.Health
 					end
-					if not t then say("Pick the Grind Player first.")
+					if not t then say(noTargetText())
 					elseif not (hum and hrp and hum.Health > 0) then say("Waiting for you to respawn...") lastHp = nil
 					elseif not (th and thrp and th.Health > 0) then say(("Waiting for %s to come back..."):format(t.Name))
 					else
@@ -12156,7 +11134,8 @@ if SPTS.SPECIAL and TAB_SCRIPTS.Hunt and TAB_SCRIPTS.Hunt.pages then
 			end)
 		end,
 	}
-	table.insert(TAB_SCRIPTS.Hunt.pages, { name = "Reputation", entries = { pickRow, sacRow, vicRow, info } })
+	-- (on the Players page, under Player / Spectate / Teleport - the old Reputation page and its Grind Player list are gone)
+	for _, e in ipairs({ sacRow, vicRow, info }) do table.insert(TAB_SCRIPTS.Players, e) end
 end
 
 end
@@ -13672,7 +12651,7 @@ local function buildScriptPage(tabName, entries)
 		return list
 	end
 
-	label(page, (tabName == "Main" and SPTS.SPECIAL) and "Special" or (tabName == "Wiki" and "SPTS Wiki") or tabName, 322, 119, 30, C.text, Enum.Font.GothamBold).RichText = false
+	label(page, (tabName == "Main" and SPTS.SPECIAL) and "Special" or tabName, 322, 119, 30, C.text, Enum.Font.GothamBold).RichText = false
 
 	-- Settings: "Reset Script" sits outside the pages, at the far right of the title line
 	if tabName == "Settings" and Config.resetEntry then
