@@ -4504,6 +4504,17 @@ do
 	local subOpts = table.clone(SPTS.SUB_OPTIONS)   -- this table is edited in place when Main Train changes (the dropdown follows it)
 	local subEntry = {
 		type = "dropdown", name = "Sub Train", icon = "➕", options = subOpts, default = SPTS.subTrain, width = 240,
+		-- the same look as Main Train: each option's picture after its name, "Dumbbells" in its weight's colours
+		textFx = function(lab, opt) if SPTS.dumbbellTextFx then SPTS.dumbbellTextFx(lab, opt) end end,
+		inlineIcon = function(opt)
+			local k = ({ ["Fist Strength"] = "fs", Dumbbells = "db", ["Body Toughness"] = "bt", ["Psychic Power"] = "pp", Psychic = "pp",
+				["Movement Speed"] = "ms", ["Jump Force"] = "jf", ["MS/JF"] = "mj", ["Movement/Jump"] = "mj" })[opt]
+			if not k then return nil end   -- (None: no picture)
+			local icons = SPTS.tpIcons or {}
+			local fallback = ({ fs = GAME_ICONS.fist, db = GAME_ICONS.dumbbell, bt = GAME_ICONS.bt, pp = GAME_ICONS.pp,
+				ms = GAME_ICONS.ms, jf = GAME_ICONS.arm, mj = GAME_ICONS.ms })[k]
+			return icons[k] or fallback, opt, (k == "fs" and 5 or 0), (k == "mj" and 2.25 or 1)   -- (MS/JF: the leg + the arm, wide)
+		end,
 		desc = "What you do at the Main Train spot (tool, or the leg weight for speed + jump).",
 		-- grey (can't be picked) when it is already the Main Train
 		isDim = function(opt) return opt == "None" end,   -- (grey, but you can pick it)
@@ -6939,7 +6950,7 @@ do
 	-- the icons: YOUR pictures (assets/bt_icon.png, fs_icon.png, pp_icon.png in the repo - transparent), downloaded once into the
 	-- hub's folder (needs writefile + getcustomasset), else the game's own Body Toughness / Fist icons
 	SPTS.tpIcons = { bt = GAME_ICONS.bt, fs = GAME_ICONS.fist, pp = GAME_ICONS.pp, ms = GAME_ICONS.ms, jf = GAME_ICONS.arm,
-		db = GAME_ICONS.dumbbell, ch = GAME_ICONS.chain }
+		db = GAME_ICONS.dumbbell, ch = GAME_ICONS.chain, mj = GAME_ICONS.ms }
 	for k = 1, 7 do SPTS.tpIcons["w" .. k] = GAME_ICONS.dumbbell end   -- (the 7 dumbbell weights: assets/w1_icon.png .. w7_icon.png)
 	for k = 1, 4 do SPTS.tpIcons["c" .. k] = GAME_ICONS.chain end      -- (the 4 body chains: assets/c1_icon.png .. c4_icon.png)
 	SPTS.btIcon = GAME_ICONS.bt
@@ -6947,7 +6958,7 @@ do
 		local getAsset = getcustomasset or getsynasset
 		if not (hasFiles and getAsset) then return end
 		local base = (tostring(SPTS.SCRIPT_URL or "")):gsub("[^/]+$", "")
-		for _, k in ipairs({ "bt", "fs", "pp", "ms", "jf", "db", "ch", "w1", "w2", "w3", "w4", "w5", "w6", "w7", "c1", "c2", "c3", "c4" }) do
+		for _, k in ipairs({ "bt", "fs", "pp", "ms", "jf", "db", "ch", "mj", "w1", "w2", "w3", "w4", "w5", "w6", "w7", "c1", "c2", "c3", "c4" }) do
 			pcall(function()
 				-- (a picture that was changed gets a new version number: the old saved copy is not used, it is downloaded again)
 				local ver = ({ c1 = 2 })[k]
