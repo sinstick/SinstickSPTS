@@ -6687,6 +6687,12 @@ do
 		["100 FS area"] = { "Rock (", ")", "fs" }, ["100K FS area"] = { "Crystal (", ")", "fs" },
 		["1B FS area"] = { "Blue God Star (1B ", ")", "fs" }, ["100B FS area"] = { "Green God Star (100B ", ")", "fs" },
 		["10T FS area"] = { "Red God Star (10T ", ")", "fs" },
+		-- Psychic areas (with the game's Psychic icon)
+		["1M Psychic area"] = { "First Lawn (1M ", ")", "pp" }, ["1B Psychic area"] = { "Second Lawn (1B ", ")", "pp" },
+		["1T Psychic area"] = { "Bridge (1T ", ")", "pp" }, ["1Qa Psychic area"] = { "Waterfall (1Qa ", ")", "pp" },
+		["100Qa Psychic area"] = { "Spirit Lantern (100Qa ", ")", "pp" }, ["10Qi Psychic area"] = { "Yin Yang Lawn (10Qi ", ")", "pp" },
+		["1Sx Psychic area"] = { "Life Tree (1Sx ", ")", "pp" }, ["250Sx Psychic area"] = { "Mind Moai (250Sx ", ")", "pp" },
+		["60Sp Psychic area"] = { "Spirit Gate (60Sp ", ")", "pp" }, ["15Oc Psychic area"] = { "Crescent Moon (15Oc ", ")", "pp" },
 	}
 	local tpOptions, tpCF, tpIconAt = {}, {}, {}
 	for _, mode in ipairs(TP_ORDER) do
@@ -6706,15 +6712,15 @@ do
 			end
 		end
 	end
-	-- the icons: YOUR pictures (assets/bt_icon.png, assets/fs_icon.png in the repo - transparent), downloaded once into the
+	-- the icons: YOUR pictures (assets/bt_icon.png, fs_icon.png, pp_icon.png in the repo - transparent), downloaded once into the
 	-- hub's folder (needs writefile + getcustomasset), else the game's own Body Toughness / Fist icons
-	SPTS.tpIcons = { bt = GAME_ICONS.bt, fs = GAME_ICONS.fist }
+	SPTS.tpIcons = { bt = GAME_ICONS.bt, fs = GAME_ICONS.fist, pp = GAME_ICONS.pp }
 	SPTS.btIcon = GAME_ICONS.bt
 	task.spawn(function()
 		local getAsset = getcustomasset or getsynasset
 		if not (hasFiles and getAsset) then return end
 		local base = (tostring(SPTS.SCRIPT_URL or "")):gsub("[^/]+$", "")
-		for _, k in ipairs({ "bt", "fs" }) do
+		for _, k in ipairs({ "bt", "fs", "pp" }) do
 			pcall(function()
 				local path = STORE_DIR .. "/" .. k .. "_icon.png"
 				if not isfile(path) then
