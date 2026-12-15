@@ -7652,7 +7652,7 @@ do
 		return out, nil, nil, resetIn
 	end
 	-- VIP (bought for a week / month / 3 months): Daily and Weekly quest rewards are doubled.
-	-- Read from the game's own player data (ClientPlrData.Inventory.Vip). Returns true / false, or nil = can't tell.
+	-- Read from the game's own player data (ClientPlrData.Inventory.Vip = { HaveVip, TimeLeft }). Returns true / false, or nil = can't tell.
 	function SPTS.hasVip()
 		local d
 		pcall(function() local g = getrenv and getrenv()._G d = g and g.ClientPlrData end)
@@ -7665,12 +7665,10 @@ do
 		local now = os.time()
 		if type(v) == "number" then return v > now end   -- (an end time)
 		if type(v) ~= "table" then return nil end
-		for k, x in pairs(v) do
-			local kl = tostring(k):lower()
-			if type(x) == "boolean" and x and (kl:find("own") or kl:find("activ") or kl:find("vip") or kl:find("enabl") or kl:find("has")) then return true end
-			if type(x) == "number" and x > now and x < now + 400 * 86400 then return true end   -- (an end time still to come: active)
-		end
-		return false
+		-- the game keeps { HaveVip = true / false, TimeLeft = seconds } (checked in-game: no VIP = HaveVip false, TimeLeft 0)
+		if v.HaveVip ~= nil then return v.HaveVip == true end   -- (the game's own flag decides; TimeLeft is only a fallback)
+		if tonumber(v.TimeLeft) then return tonumber(v.TimeLeft) > 0 end
+		return nil
 	end
 	-- two texts: the summary line and the list of parts
 	function SPTS.questEstimateText()
