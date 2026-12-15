@@ -12158,20 +12158,30 @@ local function buildDropdown(row, entry)
 			if old then old:Destroy() end
 			return
 		end
-		local okX, sz = pcall(function()
-			return game:GetService("TextService"):GetTextSize(prefix, lab.TextSize, lab.Font, Vector2.new(10000, 100))
-		end)
-		local ic = old or new("ImageLabel", {
-			Name = "InlineIcon", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), ScaleType = Enum.ScaleType.Fit,
-		}, lab)
-		ic.ZIndex = lab.ZIndex
+		-- Roblox lays it out itself: an invisible copy of the text in front of the icon (same font / size, sized by the real
+		-- drawn text), then the icon right after it - so it sits after the number on every name, at every window size.
+		local holder, ghost, ic = old, nil, nil
+		if not holder then
+			holder = new("Frame", { Name = "InlineIcon", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, lab)
+			new("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2),
+			}, holder)
+			ghost = new("TextLabel", {
+				Name = "Ghost", LayoutOrder = 1, BackgroundTransparency = 1, TextTransparency = 1, AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, lab.TextSize + 6), TextXAlignment = Enum.TextXAlignment.Left,
+			}, holder)
+			ic = new("ImageLabel", { Name = "Icon", LayoutOrder = 2, BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit }, holder)
+			lab:GetPropertyChangedSignal("TextTransparency"):Connect(function() ic.ImageTransparency = lab.TextTransparency end)
+		else
+			ghost, ic = holder:FindFirstChild("Ghost"), holder:FindFirstChild("Icon")
+		end
+		ghost.Font, ghost.TextSize = lab.Font, lab.TextSize
+		ghost.Text = (prefix:gsub("%s+$", ""))   -- (the text without its trailing space; the padding is the gap)
+		holder.ZIndex, ghost.ZIndex, ic.ZIndex = lab.ZIndex, lab.ZIndex, lab.ZIndex
 		ic.Image = img
 		ic.Size = UDim2.fromOffset(lab.TextSize + 6, lab.TextSize + 6)   -- (a bit bigger than the text)
-		ic.Position = UDim2.new(0, (okX and sz.X or 0) - 2, 0.5, 0)   -- (a little into the space before it: closer to the text)
 		ic.ImageTransparency = lab.TextTransparency
-		if not old then
-			lab:GetPropertyChangedSignal("TextTransparency"):Connect(function() ic.ImageTransparency = lab.TextTransparency end)
-		end
 	end
 	inlineIcon(txt, current)
 
