@@ -7445,6 +7445,21 @@ do
 		-- (your real gains are still matched with what you really wear right now, see EG.liveCorr)
 		local dumb, chain = true, -1
 		perUnit = perUnit * (EG.liveCorr(key) or 1)   -- (matched to your real gains when the game sent some lately)
+		-- ADAPTIVE OFF: you stay in the zone you are in NOW - one speed all the way to the goal (no next areas / weights / chains).
+		-- The zone you are in = found from your gains (training that stat now, and the stat you typed is your real one), else
+		-- the zone your stat puts you in.
+		if SPTS.calcAdaptive == false then
+			local real = sptsStat(key)
+			local g0
+			if real and math.abs(cur - real) <= real * 0.01 then
+				if key == "BT" then local _, _, g = EG.btActual() g0 = g
+				elseif key == "FS" then local _, _, g = EG.fsActual() g0 = g
+				elseif key == "PP" then g0 = EG.ppActual() end
+			end
+			g0 = g0 or EG.seg(key, cur, dumb, chain)
+			if not (g0 and g0 > 0) then return nil end
+			return (goal - cur) / (perUnit * g0) * SPTS.tickOf(key, cur), nil, {}
+		end
 		while v < goal and guard < 200 do
 			guard = guard + 1
 			local give, nextAt = EG.seg(key, v, dumb, chain)   -- (with them: they count as soon as your stat is enough for them)
@@ -7613,7 +7628,12 @@ do
 		MULT_OPTIONS[#MULT_OPTIONS + 1] = label
 		MULT_BY[label] = n
 	end
-	local calcResult = { type = "info", name = "Calculate", icon = "🧮", noSave = true, desc = "Type your goal above." }
+	-- the result row is also the ADAPTIVE switch (the hub's own toggle row: text on the left, switch on the right)
+	--   ON  = the time counts every next zone (area / dumbbell weight / chain) as soon as your stat reaches it
+	--   OFF = you keep training in the zone you are in now, at your current speed, all the way to the goal
+	SPTS.calcAdaptive = true
+	local calcResult = { type = "toggle", name = "Calculate  ·  Adaptive", icon = "🧮", default = true, desc = "Type your goal above.",
+		callback = function(v) SPTS.calcAdaptive = v ~= false end }
 	local estimateEntries = {
 		{
 			type = "dropdown", name = "Calculate Stat", icon = "📈", options = CALC_NAMES, default = estStat.name, width = 240,
@@ -7737,83 +7757,12 @@ do
 			elseif cur >= calcGoal then
 				t = "You already have " .. SPTS.fmt(calcGoal) .. "!"
 			else
-				local base, rough = SPTS.tickBase(st.key)
-				local total, jump, jumps = SPTS.walkTime(st.key, cur, calcGoal, mult * (base or 1))
+				local base = SPTS.tickBase(st.key)
+				local total = SPTS.walkTime(st.key, cur, calcGoal, mult * (base or 1))
 				if not total then
 					t = "Can't calculate that."
 				else
-					local fin = os.date("*t", os.time() + math.floor(total))
-					t = ("%s -> %s at x%s: ~%s (around %02d:%02d)"):format(SPTS.fmt(cur), SPTS.fmt(calcGoal), SPTS.fmt(mult), duration(total), fin.hour, fin.min)
-					if jump then
-						-- every step on the way (a dumbbell weight is named by its number)
-						local ROMAN = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X" }
-						local dumbNow = st.key == "FS"
-						local parts = {}
-						for i, jp in ipairs(jumps or { jump }) do
-							if i > 10 then parts[#parts + 1] = ("+%d more"):format(#jumps - 10) break end
-							local name = "next area"
-							if st.key == "BT" and jp.chain then   -- (the plan switches to a new chain here)
-								local prev = i > 1 and jumps[i - 1].chain or EG.bestChainAt(cur)
-								if jp.chain ~= prev then name = "Chain " .. (ROMAN[jp.chain] or jp.chain) end
-							end
-							if dumbNow then
-								for w, need in ipairs(SPTS.FIST_WEIGHTS or {}) do
-									if math.abs(need - jp.at) <= need * 0.01 then name = "Weight " .. (ROMAN[w] or w) end
-								end
-							end
-							parts[#parts + 1] = ("%s at %s in %s (x%s)"):format(name, SPTS.fmt(jp.at), duration(jp.t),
-								jp.x < 1000 and string.format("%.3g", jp.x) or SPTS.fmt(jp.x))
-						end
-						t = t .. "  ·  on the way: " .. table.concat(parts, ", ")
-					end
-					t = t .. ("  ·  tick %s"):format(st.key == "BT" and "0.72 s push-ups / 1.25 s areas" or (SPTS.TICK[st.key] .. " s"))
-					if st.key == "FS" then
-						local w = 0
-						for i, need in ipairs(SPTS.FIST_WEIGHTS or {}) do if cur >= need then w = i end end
-						t = t .. (w > 0 and ("  ·  best dumbbell for that Fist: Weight %s (auto)"):format(({ "I", "II", "III", "IV", "V", "VI", "VII" })[w] or w)
-							or "  ·  no dumbbell yet (Weight I needs 250T)")
-					elseif st.key == "BT" then
-						local n = EG.bestChainAt(cur)
-						t = t .. (n > 0 and ("  ·  fastest chain for that BT: Chain %s (auto)"):format(({ "I", "II", "III", "IV" })[n] or n)
-							or "  ·  no chain yet (Chain I needs 25T+)")
-					end
-					-- matched to the game? (your real gain per tick, measured)
-					local seen = SPTS.gainSeen[st.key]
-					local corr, rec, isSaved = EG.liveCorr(st.key)
-					if corr and rec then
-						t = t .. ("  ·  matched to your real gains%s: %s a tick every %.2f s (the model alone was x%s off)"):format(
-							isSaved and (" (saved, measured " .. duration(math.max(os.time() - (tonumber(rec.at) or os.time()), 0)) .. " ago)") or "",
-							SPTS.fmt(rec.gain), tonumber(rec.dt) or 0, string.format("%.3g", 1 / corr))
-					else
-						t = t .. "  ·  NOT matched yet: train this stat for a few seconds once - the hub remembers it after that (until then it's the model only)"
-					end
-					-- BREAKDOWN (Body Toughness): the model's base per tick, factor by factor, next to the game's real base
-					local realBT = st.key == "BT" and sptsStat("BT")
-					if realBT and seen and os.clock() - seen.at < 30 then
-						-- (the chain and area found from your gains: see EG.btActual)
-						local n, stepNow = EG.btActual()
-						local m = multOf("BT")
-						local gm, areaName, areaGive = nil, "?", 1
-						if n then
-							local step = 0
-							for _, a in ipairs(st.areas) do
-								if a.spot then step = step + 1 end
-								if step == stepNow then areaName, areaGive = a.spot or "push-ups", n > 0 and 2 ^ (step - 1) or a.give break end
-							end
-							if n > 0 then
-								local w = gi(EG.data().BT_Weight, n)
-								gm = type(w) == "table" and tonumber(w.GiveMulti)
-							end
-						end
-						n = n or 0
-						t = t .. ("  ·  BREAKDOWN - game base %s a tick = model: multiplier x%s · %s (x%s) · chain %s%s = %s"):format(
-							SPTS.fmt(seen.base), SPTS.fmt(m), areaName, SPTS.fmt(areaGive),
-							n > 0 and (({ "I", "II", "III", "IV" })[n] or n) or "none", gm and (" x" .. SPTS.fmt(gm)) or "",
-							SPTS.fmt(m * areaGive * (gm or 1)))
-					end
-					local _, gpct, gsrc = EG.gear(st.key)
-					if gpct then t = t .. ("  ·  gear +%s%% (%s)"):format(string.format("%.4g", gpct), gsrc)
-					elseif rough then t = t .. "  ·  rough: can't read your gear bonus yet" end
+					t = ("%s %s -> %s at x%s: ~%s"):format(st.name, SPTS.fmt(cur), SPTS.fmt(calcGoal), SPTS.fmt(mult), duration(total))
 				end
 			end
 			if calcResult._desc.Text ~= t then calcResult._desc.Text = t end
