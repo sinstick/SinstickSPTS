@@ -9035,11 +9035,13 @@ do
 					end
 				elseif off.Magnitude < 3 and os.clock() < (SPTS.huntWalkUntil or 0) then
 					SPTS.huntWalkUntil = 0   -- walked onto the spot: the fight can start
-				elseif off.Magnitude > 12 and not SPTS.tpBlocked() and os.clock() - (SPTS.huntWalkAt or 0) > 1 then
-					-- NOT FROZEN any more: hits can push you around like a normal player. Pushed more than 12 studs away ->
-					-- you WALK back to the spot (no teleport). (Further than AREA_LEASH = 80 studs still teleports, see below.)
+				elseif off.Magnitude > 12 and off.Magnitude <= AREA_LEASH and not SPTS.tpBlocked() and os.clock() - (SPTS.huntWalkAt or 0) > 1 then
+					-- PUSHED AWAY in the fight (12 - 80 studs): put straight back on the spot (Sinstick: no walking back any more).
+					-- Further than AREA_LEASH is the main loop's teleport (covered). This used to MoveTo with no upper limit, so you
+					-- started WALKING toward a far target in the moment before that teleport.
 					SPTS.huntWalkAt = os.clock()
-					hum:MoveTo(target.cf.Position)
+					hrp.AssemblyLinearVelocity = Vector3.zero
+					hrp.CFrame = CFrame.new(target.cf.Position) * (hrp.CFrame - hrp.CFrame.Position)
 				end
 				if not cache then pulled = 0 return end
 				-- every target is stacked STACK_DIST studs in front of you (no mouse needed), and the punch is aimed at them
