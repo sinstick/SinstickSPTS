@@ -10360,7 +10360,11 @@ do
 	TAB_SCRIPTS.Hunt = { pages = {
 		{ name = "NPC", entries = (function()
 			local list = { targetRow, entry, pullRow }
-			if SPTS.UM_OK then list[#list + 1] = dontDieRow end   -- Hidden: every Special account sees it (Sinstick)
+			-- HIDDEN: the row is taken off the page (Sinstick, v1.44) - ALL its code is kept (UM: the under-the-map spots, the pull,
+			-- its Total Power / 10% rules). With the row gone nothing turns it on (SPTS.dontDie stays false). To bring it back:
+			-- set SHOW_HIDDEN to true.
+			local SHOW_HIDDEN = false
+			if SHOW_HIDDEN and SPTS.UM_OK then list[#list + 1] = dontDieRow end
 			for _, e in ipairs({ respawnRow, spamRow, killInfo, allInfo }) do list[#list + 1] = e end   -- (Reset Fear removed: no limits)
 			return list
 		end)() },
