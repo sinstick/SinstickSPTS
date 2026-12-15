@@ -12206,7 +12206,7 @@ local function buildDropdown(row, entry)
 			lab.MaxVisibleGraphemes = -1
 			return
 		end
-		-- Roblox lays the whole name out itself: [text before] [icon] [text after], with the SAME gap on both sides of the icon
+		-- Roblox lays the whole name out itself: [text before] [icon] [text after], with an even gap on both sides of the icon
 		-- (so it sits exactly in the middle of the brackets, on every name and at every window size). The label's own text is
 		-- hidden (MaxVisibleGraphemes 0 - its fades / colours still work: the pieces copy them).
 		local holder = old
@@ -12215,8 +12215,11 @@ local function buildDropdown(row, entry)
 			holder = new("Frame", { Name = "InlineIcon", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, lab)
 			new("UIListLayout", {
 				FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
-				SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3),
+				SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 0),
 			}, holder)
+			-- the gaps: 3 px between the text and the icon, none before the ")" (its own glyph already has a bit of room,
+			-- so the two sides look the same)
+			new("Frame", { Name = "GapL", LayoutOrder = 2, BackgroundTransparency = 1, Size = UDim2.fromOffset(3, 1) }, holder)
 			local function piece(name, order)
 				return new("TextLabel", {
 					Name = name, LayoutOrder = order, BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.X,
@@ -12224,8 +12227,8 @@ local function buildDropdown(row, entry)
 				}, holder)
 			end
 			pre = piece("Pre", 1)
-			ic = new("ImageLabel", { Name = "Icon", LayoutOrder = 2, BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit }, holder)
-			post = piece("Post", 3)
+			ic = new("ImageLabel", { Name = "Icon", LayoutOrder = 3, BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit }, holder)
+			post = piece("Post", 4)
 			local function copy()
 				for _, t in ipairs({ pre, post }) do
 					t.TextTransparency, t.TextColor3, t.Font, t.TextSize = lab.TextTransparency, lab.TextColor3, lab.Font, lab.TextSize
