@@ -1004,6 +1004,8 @@ closeLabel.Size = UDim2.fromOffset(40, 30)
 
 ------------------------------------------------------------------ SPINNING ASH BORDER (same look as the outer window ring)
 local ashStroke
+SPTS.showLights = true   -- Settings > Ui > "Show Lights": the moving white lights around every border (off = plain dark borders)
+local LIGHT_OFF_SEQ = ColorSequence.new(Color3.fromRGB(44, 44, 44))
 local ghostShowing = false   -- true while the drag ghost is on screen (the window is hidden then, the ghost's border still spins)
 do
 	local list = {}
@@ -1035,7 +1037,14 @@ do
 			if not list[i].g.Parent then table.remove(list, i) end
 		end
 		for _, e in ipairs(list) do
-			if e.g.Parent and not e.paused then
+			-- Show Lights off: the border is one plain dark colour and stops moving; back on: the light again
+			if not SPTS.showLights then
+				if e.g.Parent and not e.dark then e.lightSeq = e.lightSeq or e.g.Color e.g.Color = LIGHT_OFF_SEQ e.dark = true end
+			elseif e.dark then
+				e.g.Color = e.lightSeq or e.g.Color
+				e.dark = false
+			end
+			if e.g.Parent and not e.paused and SPTS.showLights then
 				e.rot = e.rot + dt * e.speed * e.dir
 				e.g.Rotation = e.rot % 360
 				if e.stopAt and e.rot >= e.stopAt then
@@ -1255,8 +1264,13 @@ do -- slowly sweeping ash-colored shimmer around the window border
 	for _, ch in ipairs(window:GetChildren()) do
 		if ch:IsA("UIStroke") and ch:FindFirstChild("ShimmerGradient") then grad = ch.ShimmerGradient end
 	end
+	local shimmerSeq, shimmerDark = grad and grad.Color, false
 	connect(game:GetService("RunService").Heartbeat, throttled(function(dt)
 		if not (grad and window.Visible) or SPTS.uiBusy then return end
+		if not SPTS.showLights then   -- (Show Lights off: plain, still)
+			if not shimmerDark then grad.Color = LIGHT_OFF_SEQ shimmerDark = true end
+			return
+		elseif shimmerDark then grad.Color = shimmerSeq shimmerDark = false end
 		rot = (rot + dt * 28) % 360
 		grad.Rotation = rot
 	end))
@@ -1308,8 +1322,13 @@ do -- dark ash border (as thick as the gap around the sidebar) with a light ash 
 	}, stroke2)
 	local r1, r2 = 0, 0
 	grad2Holder.Visible = PERF.EXTRA_RIM
+	local rimSeq, rimDark = grad.Color, false
 	connect(game:GetService("RunService").Heartbeat, throttled(function(dt)
 		if not window.Visible or SPTS.uiBusy then return end
+		if not SPTS.showLights then   -- (Show Lights off: the ring is plain dark, the second light hidden)
+			if not rimDark then grad.Color = ColorSequence.new(Color3.fromRGB(26, 26, 26)) grad2Holder.Visible = false rimDark = true end
+			return
+		elseif rimDark then grad.Color = rimSeq grad2Holder.Visible = PERF.EXTRA_RIM rimDark = false end
 		r1 = (r1 + dt * 70) % 360
 		grad.Rotation = r1
 		if PERF.EXTRA_RIM then
@@ -1810,11 +1829,13 @@ do
 	local FRAME_W, FRAME_H, FPS = 320, 194, 30
 	local getAsset = getcustomasset or getsynasset
 
-	-- OFF (Sinstick, v1.44): no background image any more - the window stays a plain solid panel. All the code below is kept
-	-- (the flipbook animation too): set SHOW_BG_IMAGE to true to bring it back. (The floating ash is separate and stays.)
-	local SHOW_BG_IMAGE = false
+	-- (v1.44) the background image follows Settings > Ui > "Animated Background": loaded the first time it is ON, hidden (with a
+	-- solid panel) while it is off.
+	local bgStarted = false
+	function FX.startBgImage()
+	if bgStarted then return end
+	bgStarted = true
 	task.spawn(function()
-		if not SHOW_BG_IMAGE then return end
 		if not (hasFiles and getAsset and typeof(isfile) == "function") then return end
 		pcall(function()
 			if typeof(isfolder) == "function" and typeof(makefolder) == "function" and not isfolder(STORE_DIR) then makefolder(STORE_DIR) end
@@ -1896,6 +1917,8 @@ do
 			end
 		end
 	end)
+	end
+	task.delay(1, function() if FX.bg then FX.startBgImage() end end)   -- (on at start: load it)
 end
 
 local Config = {}
@@ -2397,13 +2420,20 @@ local TAB_SCRIPTS = {
 		{
 			-- TOGGLE "Animated Background": floating ash and the animated image behind the UI.
 			type = "toggle", name = "Animated Background", icon = "🎨", default = true,
-			desc = "Floating ash and a soft glow behind the UI. Turn it off if you want the UI as light as possible.",
+			desc = "The animated background image, floating ash and a soft glow behind the UI. Off = a plain solid window.",
 			callback = function(on)
 				FX.bg = on == true
+				if FX.bg and FX.startBgImage then FX.startBgImage() end   -- (the whole animation: the image too)
 				if FX.layer then FX.layer.Visible = FX.bg end
 				if FX.holder then FX.holder.Visible = FX.bg end   -- the animated GIF background
 				if FX.panel then FX.panel.BackgroundTransparency = FX.bg and (FX.panelTrans or 0.8) or 0 end   -- solid panel when off
 			end,
+		},
+		{
+			-- TOGGLE "Show Lights": the moving white lights around the edges of every border (rows, boxes, panels, the window)
+			type = "toggle", name = "Show Lights", icon = "💡", default = true,
+			desc = "The moving white lights around the edges of every border. Off = plain dark borders, nothing moving.",
+			callback = function(on) SPTS.showLights = on ~= false end,
 		},
 		{
 			type = "keybind", name = "Minimize Keybind", icon = "🔑",
@@ -4434,7 +4464,10 @@ do
 	}
 	for _, pg in ipairs(TAB_SCRIPTS.Settings.pages) do
 		if pg.name == "Ui" then
-			table.insert(pg.entries, 2, blackEntry)   -- (right under Animated Background)
+			-- (right under Animated Background + Show Lights)
+			local at = 2
+			for k, e in ipairs(pg.entries) do if e.name == "Show Lights" or e.name == "Animated Background" then at = k + 1 end end
+			table.insert(pg.entries, at, blackEntry)
 			break
 		end
 	end
