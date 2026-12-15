@@ -984,7 +984,7 @@ end
 
 ------------------------------------------------------------------ Title bar
 do   -- (own do-block: keeps the main script under Luau's 200-local limit)
-local logo = label(window, "W", 56, 52, 78, Color3.new(1, 1, 1), Enum.Font.GothamBlack, Enum.TextXAlignment.Center)
+local logo = label(window, "S", 56, 52, 78, Color3.new(1, 1, 1), Enum.Font.GothamBlack, Enum.TextXAlignment.Center)
 logo.Size = UDim2.fromOffset(90, 90)
 new("UIGradient", {
 	Color = ColorSequence.new(Color3.fromRGB(2, 2, 2), Color3.fromRGB(191, 191, 191)),
@@ -15068,7 +15068,7 @@ local bubbleRing = new("UIGradient", {
 }, bubbleStroke)
 local bubbleScale = new("UIScale", { Scale = 1 }, bubble)
 local bubbleA = new("TextLabel", {
-	Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "W", TextColor3 = Color3.new(1, 1, 1),
+	Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "S", TextColor3 = Color3.new(1, 1, 1),
 	TextSize = 44, Font = Enum.Font.GothamBlack, ZIndex = 61,
 }, bubble)
 local bubbleShimmer = new("UIGradient", {
