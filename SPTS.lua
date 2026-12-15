@@ -3162,20 +3162,24 @@ local TAB_SCRIPTS = {
 			{
 				-- TOGGLE "Auto Invisible": keeps you invisible (uses the Invisible skill when you are visible)
 				type = "toggle", name = "Auto Invisible", icon = "👻",
-				desc = "Keeps you invisible: uses the Invisible skill whenever you are visible (checked every 2 seconds).",
+				desc = "Keeps you invisible: uses the Invisible skill the moment you are visible (and right after you respawn).",
 				callback = function(v)
 					invisOn = v == true
 					invisRun = invisRun + 1
 					if not invisOn then return end
 					watchInvisible()
 					local my = invisRun
+					-- ALMOST INSTANT (Sinstick): checked 10 times a second; visible -> the skill right away, then up to 1 s for the
+					-- server's "Invisible" answer before it tries again (was: checked every 2 s, 5 s wait after each try)
 					task.spawn(function()
 						while invisOn and alive and my == invisRun do
-							if not isInvisible and player.Character then
+							local char = player.Character
+							if not isInvisible and char and char:FindFirstChild("HumanoidRootPart") then
 								pcall(fire, { "Skill_Invisible" })
-								task.wait(5)   -- wait for the server's answer (and the skill cooldown) before trying again
+								local t0 = os.clock()
+								while invisOn and alive and my == invisRun and not isInvisible and os.clock() - t0 < 1 do task.wait(0.05) end
 							end
-							task.wait(2)
+							task.wait(0.1)
 						end
 					end)
 				end,
@@ -9339,10 +9343,9 @@ do
 							local gap = quick and (skillEvery() + 0.02) or (SPTS.rGap or skillEvery())
 							if os.clock() - lastR >= gap and (quick or os.clock() >= (SPTS.huntWalkUntil or 0)) then
 								lastR = os.clock()
-								-- NOT A ROBOT RHYTHM: the next punch comes 0.05 - 0.45 s after the cooldown (random), and now and then
-								-- (about 1 punch in 25) there's a short pause of 1.5 - 4 s, like a person would have
-								SPTS.rGap = skillEvery() + 0.05 + math.random() * 0.4
-								if not quick and math.random(1, 25) == 1 then SPTS.rGap = SPTS.rGap + 1.5 + math.random() * 2.5 end
+								-- AS FAST AS THE GAME ALLOWS (Sinstick): the next attack the moment the skill's cooldown ends. (The original
+								-- "not a robot" rhythm - a random 0.05-0.45 s extra every time + a 1.5-4 s pause about 1 attack in 25 - is gone.)
+								SPTS.rGap = skillEvery()
 								-- did the LAST punch at the pulled stack take health off any of them? (only for the damage test)
 								if pulling() and lastPunch and not pullChecked then
 									for h, h0 in pairs(lastPunch) do
