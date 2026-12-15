@@ -7632,7 +7632,7 @@ do
 	--   ON  = the time counts every next zone (area / dumbbell weight / chain) as soon as your stat reaches it
 	--   OFF = you keep training in the zone you are in now, at your current speed, all the way to the goal
 	SPTS.calcAdaptive = true
-	local calcResult = { type = "toggle", name = "Calculate  ·  Adaptive", icon = "🧮", default = true, desc = "Type your goal above.",
+	local calcResult = { type = "toggle", name = "Adaptive Calculator", icon = "🧮", default = true, desc = "Type your goal above.",
 		callback = function(v) SPTS.calcAdaptive = v ~= false end }
 	local estimateEntries = {
 		{
