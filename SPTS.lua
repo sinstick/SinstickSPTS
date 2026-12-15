@@ -4573,7 +4573,7 @@ do
 			if n < 1 then return nil end
 			local icons = SPTS.tpIcons or {}
 			-- (the pictures are about twice as wide as tall; they GROW with the weight: I the smallest, VII the biggest)
-			return icons["w" .. n] or GAME_ICONS.dumbbell, opt, math.floor(-4 + (n - 1) * 1.7 + 0.5), 2.1
+			return icons["w" .. n] or GAME_ICONS.dumbbell, opt, math.floor(-6 + (n - 1) * 2.7 + 0.5), 2.1
 		end,
 		callback = function(opt)
 			local k = table.find(WEIGHT_OPTS, opt)
@@ -11668,14 +11668,16 @@ end
 -- sliding sideways, with a soft glow outline in that weight's colour. Colours picked from the weights in-game:
 --   I grey stone, II stone + orange lava, III red / orange fire, IV white + black, V navy + cyan lightning,
 --   VI black + magenta / purple neon, VII black + yellow neon + orange lava. (The dark tones are lifted so the text stays readable.)
+-- v1.44: the later the weight, the MORE colourful, the BRIGHTER and the FASTER (no dark tones any more): I is a calm, almost
+-- plain silver; VII a bright, fast gold-to-fire. speed = sweeps a second, glowT = how see-through the glow outline is.
 local DUMB_FX = {
-	{ glow = Color3.fromRGB(220, 230, 255), cols = { Color3.fromRGB(240, 240, 248), Color3.fromRGB(125, 125, 140), Color3.fromRGB(255, 255, 255), Color3.fromRGB(95, 95, 110) } },
-	{ glow = Color3.fromRGB(255, 120, 60), cols = { Color3.fromRGB(255, 140, 30), Color3.fromRGB(115, 90, 95), Color3.fromRGB(255, 205, 70), Color3.fromRGB(90, 65, 70) } },
-	{ glow = Color3.fromRGB(255, 60, 40), cols = { Color3.fromRGB(255, 45, 30), Color3.fromRGB(255, 150, 20), Color3.fromRGB(175, 25, 25), Color3.fromRGB(255, 220, 80) } },
-	{ glow = Color3.fromRGB(220, 225, 255), cols = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(70, 70, 80), Color3.fromRGB(230, 235, 255), Color3.fromRGB(50, 50, 60) } },
-	{ glow = Color3.fromRGB(0, 200, 255), cols = { Color3.fromRGB(0, 225, 255), Color3.fromRGB(35, 70, 130), Color3.fromRGB(150, 245, 255), Color3.fromRGB(25, 50, 100) } },
-	{ glow = Color3.fromRGB(230, 60, 255), cols = { Color3.fromRGB(255, 70, 235), Color3.fromRGB(150, 60, 255), Color3.fromRGB(95, 30, 110), Color3.fromRGB(255, 170, 250) } },
-	{ glow = Color3.fromRGB(255, 220, 40), cols = { Color3.fromRGB(255, 235, 40), Color3.fromRGB(255, 100, 20), Color3.fromRGB(95, 40, 15), Color3.fromRGB(255, 170, 30) } },
+	{ speed = 0.10, glowT = 0.85, glow = Color3.fromRGB(225, 230, 245), cols = { Color3.fromRGB(215, 215, 222), Color3.fromRGB(190, 190, 200), Color3.fromRGB(230, 230, 236) } },
+	{ speed = 0.16, glowT = 0.78, glow = Color3.fromRGB(255, 150, 90), cols = { Color3.fromRGB(255, 175, 120), Color3.fromRGB(240, 150, 95), Color3.fromRGB(255, 200, 150) } },
+	{ speed = 0.23, glowT = 0.70, glow = Color3.fromRGB(255, 90, 60), cols = { Color3.fromRGB(255, 95, 75), Color3.fromRGB(255, 155, 70), Color3.fromRGB(255, 120, 95), Color3.fromRGB(255, 200, 120) } },
+	{ speed = 0.30, glowT = 0.62, glow = Color3.fromRGB(205, 220, 255), cols = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(195, 212, 255), Color3.fromRGB(240, 244, 255), Color3.fromRGB(170, 192, 255) } },
+	{ speed = 0.38, glowT = 0.52, glow = Color3.fromRGB(0, 210, 255), cols = { Color3.fromRGB(0, 238, 255), Color3.fromRGB(95, 170, 255), Color3.fromRGB(150, 255, 248), Color3.fromRGB(40, 205, 255) } },
+	{ speed = 0.47, glowT = 0.42, glow = Color3.fromRGB(240, 80, 255), cols = { Color3.fromRGB(255, 75, 240), Color3.fromRGB(185, 95, 255), Color3.fromRGB(255, 160, 255), Color3.fromRGB(135, 115, 255), Color3.fromRGB(255, 110, 200) } },
+	{ speed = 0.58, glowT = 0.32, glow = Color3.fromRGB(255, 215, 40), cols = { Color3.fromRGB(255, 245, 70), Color3.fromRGB(255, 150, 30), Color3.fromRGB(255, 85, 45), Color3.fromRGB(255, 205, 0), Color3.fromRGB(255, 255, 160) } },
 }
 -- the highest weight your Fist can lift right now (0 = none yet)
 function SPTS.bestWeightIdx()
@@ -11712,11 +11714,11 @@ local function dumbStep()
 	-- the weight in use: your pick in the Weight list (when you can lift it), else the highest you can lift
 	local inUse = dumbIdx
 	if SPTS.dumbWeight and dumbIdx > 0 then inUse = math.min(SPTS.dumbWeight, dumbIdx) end
-	local shift = (os.clock() * 0.35) % 1   -- (one full sweep every ~3 s, sliding sideways)
 	local seqs = {}
 	local function seqOf(n)
 		if not seqs[n] then
 			local fx = DUMB_FX[n]
+			local shift = (os.clock() * fx.speed) % 1   -- (sliding sideways: faster for the later weights)
 			local kp = {}
 			for i = 0, 8 do
 				local p = i / 8
@@ -11734,6 +11736,7 @@ local function dumbStep()
 				if lab.TextColor3 ~= Color3.new(1, 1, 1) then lab.TextColor3 = Color3.new(1, 1, 1) end   -- (the gradient multiplies the text colour: white = the real colours)
 				d.grad.Color = seqOf(n)
 				d.stroke.Color = DUMB_FX[n].glow
+				d.stroke.Transparency = DUMB_FX[n].glowT
 			end
 			d.stroke.Enabled = on
 			d.grad.Enabled = on
