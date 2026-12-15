@@ -4551,6 +4551,34 @@ do
 			SPTS.spotCap["Body Toughness"] = nil
 		end,
 	}
+	-- DROPDOWN "Weight" (only while Main Train = Dumbbells, slides in between Main Train and Sub Train):
+	-- Auto = the highest weight your Fist can lift (as before); Weight I..VII = that one (the heavier ones you can't lift yet are grey).
+	-- Each weight in its own colours (see DUMBBELL TEXT) with its picture after the name.
+	SPTS.dumbWeight = nil   -- nil = Auto, else 1..7
+	local WEIGHT_OPTS = { "Auto" }
+	for _, r in ipairs({ "I", "II", "III", "IV", "V", "VI", "VII" }) do WEIGHT_OPTS[#WEIGHT_OPTS + 1] = "Weight " .. r end
+	local weightEntry = {
+		type = "dropdown", name = "Weight", icon = GAME_ICONS.dumbbell, options = WEIGHT_OPTS, default = "Auto", width = 260,
+		desc = "Which dumbbell weight you lift. Auto = the heaviest one you can lift.",
+		isDisabled = function(opt)
+			local k = table.find(WEIGHT_OPTS, opt)
+			return k ~= nil and k > 1 and (k - 1) > (SPTS.bestWeightIdx and SPTS.bestWeightIdx() or 7)
+		end,
+		textFx = function(lab, opt) if SPTS.dumbbellTextFx then SPTS.dumbbellTextFx(lab, opt) end end,
+		inlineIcon = function(opt)
+			local k = table.find(WEIGHT_OPTS, opt)
+			if not k then return nil end
+			local n = (k == 1) and (SPTS.bestWeightIdx and SPTS.bestWeightIdx() or 0) or (k - 1)
+			if n < 1 then return nil end
+			local icons = SPTS.tpIcons or {}
+			return icons["w" .. n] or GAME_ICONS.dumbbell, opt, 4, 2.1   -- (the pictures are about twice as wide as tall)
+		end,
+		callback = function(opt)
+			local k = table.find(WEIGHT_OPTS, opt)
+			SPTS.dumbWeight = (k and k > 1) and (k - 1) or nil
+			SPTS.wakeEquip = true
+		end,
+	}
 	local slideState = {}
 	local function slideRow(entry, show, animate)
 		local row = entry._row
@@ -4584,6 +4612,7 @@ do
 	local subShown
 	local function showSub(show, animate)
 		if subEntry._row then subShown = show end
+		slideRow(weightEntry, SPTS.mainShown == "Dumbbells", animate)
 		slideRow(subEntry, show, animate)
 		slideRow(grindEntry, SPTS.mainTrain == "Body Toughness", animate)
 		slideRow(restEntry, SPTS.mainTrain == "Body Toughness", animate)
@@ -5740,6 +5769,7 @@ do
 				if SPTS.belowMin == mode then return nil end
 				local n = bestDumbbell()
 				if n == 0 then return nil end
+				if SPTS.dumbWeight then n = math.min(SPTS.dumbWeight, n) end   -- (the Weight list: your pick, never heavier than you can lift)
 				if not (SPTS.fistWeight or SPTS.subTrain == "Dumbbells") then return nil end
 				if mode == "Fist" then return SPTS.fistWeight and { weight = n } or nil end
 				if mode == "Body Toughness" then
@@ -6244,6 +6274,7 @@ do
 	-- row order: Auto Train sits where Death Grind was, Death Grind where Auto Train was
 	trainEntries[4], trainEntries[6] = trainEntries[6], trainEntries[4]
 	local mainEntry, autoEntry = trainEntries[1], trainEntries[4]   -- (index 4 = Auto Train after the swap above)
+	table.insert(trainEntries, 2, weightEntry)   -- (Weight: right under Main Train, above Sub Train)
 	------------------------------------------------------------------ QUEST page: Auto Quest
 	-- Reads the game's quest panels (PlayerGui.ScreenGui.<Panel>.MaxFrame1..20 -> QuestTxt / ProgTxt / RewardTxt) and trains
 	-- the unfinished "Train <stat>" quests by driving Main Train + Auto Train.
@@ -6806,12 +6837,13 @@ do
 	-- hub's folder (needs writefile + getcustomasset), else the game's own Body Toughness / Fist icons
 	SPTS.tpIcons = { bt = GAME_ICONS.bt, fs = GAME_ICONS.fist, pp = GAME_ICONS.pp, ms = GAME_ICONS.ms, jf = GAME_ICONS.arm,
 		db = GAME_ICONS.dumbbell, ch = GAME_ICONS.chain }
+	for k = 1, 7 do SPTS.tpIcons["w" .. k] = GAME_ICONS.dumbbell end   -- (the 7 dumbbell weights: assets/w1_icon.png .. w7_icon.png)
 	SPTS.btIcon = GAME_ICONS.bt
 	task.spawn(function()
 		local getAsset = getcustomasset or getsynasset
 		if not (hasFiles and getAsset) then return end
 		local base = (tostring(SPTS.SCRIPT_URL or "")):gsub("[^/]+$", "")
-		for _, k in ipairs({ "bt", "fs", "pp", "ms", "jf", "db", "ch" }) do
+		for _, k in ipairs({ "bt", "fs", "pp", "ms", "jf", "db", "ch", "w1", "w2", "w3", "w4", "w5", "w6", "w7" }) do
 			pcall(function()
 				local path = STORE_DIR .. "/" .. k .. "_icon.png"
 				if not isfile(path) then
@@ -11653,7 +11685,16 @@ function SPTS.bestWeightIdx()
 	if fs then for i, need in ipairs(SPTS.FIST_WEIGHTS or {}) do if fs >= need then n = i end end end
 	return n
 end
-local dumbLabels = setmetatable({}, { __mode = "k" })   -- label -> { grad, stroke }: every "Dumbbells" text on screen
+local dumbLabels = setmetatable({}, { __mode = "k" })   -- label -> { grad, stroke, which }: every dumbbell text on screen
+local WEIGHT_ROMAN = { "I", "II", "III", "IV", "V", "VI", "VII" }
+-- which weight's colours a text shows: "Weight N" = N; "Dumbbells" / "Auto" = the weight in use (your pick, else the highest)
+local function weightOfText(text)
+	text = tostring(text)
+	local r = text:match("^Weight (%u+)$")
+	if r then for i, v in ipairs(WEIGHT_ROMAN) do if v == r then return i end end end
+	if text == "Dumbbells" or text == "Auto" then return "inUse" end
+	return nil
+end
 local dumbIdx, dumbIdxAt, dumbLoop = 0, -1, false
 local function dumbColor(pal, x)   -- the palette as a loop: x in [0, 1)
 	local n = #pal
@@ -11666,21 +11707,34 @@ local function dumbColor(pal, x)   -- the palette as a loop: x in [0, 1)
 end
 local function dumbStep()
 	if os.clock() - dumbIdxAt > 2 then dumbIdxAt, dumbIdx = os.clock(), SPTS.bestWeightIdx() end
-	local fx = DUMB_FX[math.clamp(dumbIdx, 1, #DUMB_FX)]
+	-- the weight in use: your pick in the Weight list (when you can lift it), else the highest you can lift
+	local inUse = dumbIdx
+	if SPTS.dumbWeight and dumbIdx > 0 then inUse = math.min(SPTS.dumbWeight, dumbIdx) end
 	local shift = (os.clock() * 0.35) % 1   -- (one full sweep every ~3 s, sliding sideways)
-	local kp = {}
-	for i = 0, 8 do
-		local p = i / 8
-		kp[#kp + 1] = ColorSequenceKeypoint.new(p, dumbColor(fx.cols, p - shift))
+	local seqs = {}
+	local function seqOf(n)
+		if not seqs[n] then
+			local fx = DUMB_FX[n]
+			local kp = {}
+			for i = 0, 8 do
+				local p = i / 8
+				kp[#kp + 1] = ColorSequenceKeypoint.new(p, dumbColor(fx.cols, p - shift))
+			end
+			seqs[n] = ColorSequence.new(kp)
+		end
+		return seqs[n]
 	end
-	local seq = ColorSequence.new(kp)
 	for lab, d in pairs(dumbLabels) do
 		if lab.Parent and d.grad.Parent then
-			if dumbIdx > 0 and lab.TextColor3 ~= Color3.new(1, 1, 1) then lab.TextColor3 = Color3.new(1, 1, 1) end   -- (the gradient multiplies the text colour: white = the real colours)
-			d.grad.Color = seq
-			d.stroke.Color = fx.glow
-			d.stroke.Enabled = dumbIdx > 0
-			d.grad.Enabled = dumbIdx > 0
+			local n = (d.which == "inUse") and inUse or d.which
+			local on = type(n) == "number" and n >= 1 and n <= #DUMB_FX
+			if on then
+				if lab.TextColor3 ~= Color3.new(1, 1, 1) then lab.TextColor3 = Color3.new(1, 1, 1) end   -- (the gradient multiplies the text colour: white = the real colours)
+				d.grad.Color = seqOf(n)
+				d.stroke.Color = DUMB_FX[n].glow
+			end
+			d.stroke.Enabled = on
+			d.grad.Enabled = on
 		else
 			dumbLabels[lab] = nil
 		end
@@ -11691,13 +11745,13 @@ function SPTS.dumbbellTextFx(lab, text)
 	-- (with an inline icon the visible words are in its "Pre" piece)
 	local holder = lab:FindFirstChild("InlineIcon")
 	local target = holder and holder:FindFirstChild("Pre") or lab
-	local on = tostring(text) == "Dumbbells"
+	local which = weightOfText(text)
 	local old = dumbLabels[target]
-	if not on then
+	if not which then
 		if old then pcall(function() old.grad:Destroy() old.stroke:Destroy() end) dumbLabels[target] = nil end
 		return
 	end
-	if old then return end
+	if old then old.which = which return end
 	local grad = Instance.new("UIGradient")
 	grad.Parent = target
 	local stroke = Instance.new("UIStroke")
@@ -11705,7 +11759,7 @@ function SPTS.dumbbellTextFx(lab, text)
 	stroke.Thickness = 1
 	stroke.Transparency = 0.55   -- (a soft glow around the letters)
 	stroke.Parent = target
-	dumbLabels[target] = { grad = grad, stroke = stroke }
+	dumbLabels[target] = { grad = grad, stroke = stroke, which = which }
 	if not dumbLoop then
 		dumbLoop = true
 		connect(game:GetService("RunService").RenderStepped, function() pcall(dumbStep) end)
@@ -12559,10 +12613,10 @@ local function buildDropdown(row, entry)
 	-- option leaves for it ("Ice Bath (100     )"), and fades / slides with its text.
 	local function inlineIcon(lab, text)
 		local old = lab:FindFirstChild("InlineIcon")
-		local img, prefix, extra
+		local img, prefix, extra, aspect
 		if entry.inlineIcon then
-			local ok, a, b, c = pcall(entry.inlineIcon, text)
-			if ok then img, prefix, extra = a, b, c end
+			local ok, a, b, c, d = pcall(entry.inlineIcon, text)
+			if ok then img, prefix, extra, aspect = a, b, c, d end
 		end
 		if not (img and prefix) then
 			if old then old:Destroy() end
@@ -12614,7 +12668,7 @@ local function buildDropdown(row, entry)
 		holder.ZIndex, pre.ZIndex, ic.ZIndex, post.ZIndex = lab.ZIndex, lab.ZIndex, lab.ZIndex, lab.ZIndex
 		ic.Image = img
 		local sz = lab.TextSize + 6 + (tonumber(extra) or 0)   -- (a bit bigger than the text; + extra pixels for some icons)
-		ic.Size = UDim2.fromOffset(sz, sz)
+		ic.Size = UDim2.fromOffset(math.floor(sz * (tonumber(aspect) or 1) + 0.5), sz)   -- (aspect: a wide picture, e.g. a dumbbell)
 		lab.MaxVisibleGraphemes = 0
 	end
 	inlineIcon(txt, current)
