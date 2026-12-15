@@ -7654,8 +7654,14 @@ do
 	--   ON  = the time counts every next zone (area / dumbbell weight / chain) as soon as your stat reaches it
 	--   OFF = you keep training in the zone you are in now, at your current speed, all the way to the goal
 	SPTS.calcAdaptive = true
-	local calcResult = { type = "toggle", name = "Adaptive Calculator", icon = "🧮", default = true, desc = "Type your goal above.",
-		callback = function(v) SPTS.calcAdaptive = v ~= false end }
+	local calcResult   -- (declared first so its own switch can rename it)
+	calcResult = { type = "toggle", name = "Adaptive Calculator", icon = "🧮", default = true, desc = "Type your goal above.",
+		callback = function(v)
+			SPTS.calcAdaptive = v ~= false
+			-- (only the shown title changes - the saved setting keeps the name "Adaptive Calculator")
+			local tl = calcResult and calcResult._title
+			if tl then tl.Text = SPTS.calcAdaptive and "Adaptive Calculator" or "Calculator" end
+		end }
 	local estimateEntries = {
 		{
 			type = "dropdown", name = "Calculate Stat", icon = "📈", options = CALC_NAMES, default = estStat.name, width = 240,
@@ -7788,6 +7794,8 @@ do
 				end
 			end
 			if calcResult._desc.Text ~= t then calcResult._desc.Text = t end
+			local tl, nm = calcResult._title, SPTS.calcAdaptive == false and "Calculator" or "Adaptive Calculator"
+			if tl and tl.Text ~= nm then tl.Text = nm end
 		end
 		-- the Quest page (Main > Quest): the estimate of the current Main Quest
 		local qr = SPTS.questRows
@@ -13584,7 +13592,7 @@ local function buildScriptPage(tabName, entries)
 			local hit = new("TextButton", { Name = "CardHit", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Text = "", AutoButtonColor = false, BorderSizePixel = 0 }, row)
 
 			badge(row, nil, entry.icon or "▶", 48, 42, 48)
-			label(row, entry.name or "Unnamed", 92, 30, 19, C.text, Enum.Font.GothamMedium)
+			entry._title = label(row, entry.name or "Unnamed", 92, 30, 19, C.text, Enum.Font.GothamMedium)
 			-- kept on the entry so scripts can show live status text here
 			local descLabel = label(row, entry.desc or "", 92, 57, 16, C.sub, Enum.Font.Gotham)
 			local narrow = entry.type == "dropdown" or entry.type == "keybind" or entry.type == "slider"
