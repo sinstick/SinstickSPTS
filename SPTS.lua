@@ -6949,9 +6949,11 @@ do
 		local base = (tostring(SPTS.SCRIPT_URL or "")):gsub("[^/]+$", "")
 		for _, k in ipairs({ "bt", "fs", "pp", "ms", "jf", "db", "ch", "w1", "w2", "w3", "w4", "w5", "w6", "w7", "c1", "c2", "c3", "c4" }) do
 			pcall(function()
-				local path = STORE_DIR .. "/" .. k .. "_icon.png"
+				-- (a picture that was changed gets a new version number: the old saved copy is not used, it is downloaded again)
+				local ver = ({ c1 = 2 })[k]
+				local path = STORE_DIR .. "/" .. k .. "_icon" .. (ver and ("_v" .. ver) or "") .. ".png"
 				if not isfile(path) then
-					local ok, data = pcall(function() return game:HttpGet(base .. "assets/" .. k .. "_icon.png") end)
+					local ok, data = pcall(function() return game:HttpGet(base .. "assets/" .. k .. "_icon.png?v=" .. tostring(ver or 1)) end)
 					if ok and type(data) == "string" and data:sub(2, 4) == "PNG" then writefile(path, data) end
 				end
 				if isfile(path) then
