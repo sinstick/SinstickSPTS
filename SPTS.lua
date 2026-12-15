@@ -4610,7 +4610,7 @@ do
 			updateSubOptions(SPTS.mainTrain)
 			showSub(SPTS.subList() ~= nil, false)
 		end
-		if not (bestRow._desc and nextRow._desc) then return end   -- rows not built yet
+		if not nextRow._desc then return end   -- rows not built yet (Best Right Now was removed: only the Next row is written)
 		local mode = SPTS.mainTrain
 		local t1, t2
 		if mode == "Movement Speed" or mode == "Jump Power" then
@@ -4628,7 +4628,7 @@ do
 				t1, t2 = "Can't read your stats yet.", "Open the game's stats menu once, then wait a second."
 			end
 		end
-		if bestRow._desc.Text ~= t1 then bestRow._desc.Text = t1 end
+		if bestRow._desc and bestRow._desc.Text ~= t1 then bestRow._desc.Text = t1 end
 		if nextRow._desc.Text ~= t2 then nextRow._desc.Text = t2 end
 	end
 
@@ -6721,22 +6721,19 @@ do
 		end)
 	end)
 	local tpChoice = tpOptions[1]
-	local teleportEntries = {
-		{
-			-- DROPDOWN "Location": every training spot
-			type = "dropdown", name = "Location", icon = "📍", options = tpOptions, default = tpChoice, width = 300,
-			desc = "Pick a training spot (type in the search box to find one fast).",
-			inlineIcon = function(opt)
-				local at = tpIconAt[opt]
-				if at then return SPTS.btIcon, at end
-				return nil
-			end,
-			callback = function(opt) tpChoice = opt end,
-		},
-		{
-			-- BUTTON "Teleport": takes you to the picked location
-			type = "button", name = "Teleport", icon = "🚀", btnText = "Teleport", noSave = true,
-			desc = "Takes you to the location above. (If Auto Train is on, it brings you back to its spot.)",
+	-- LOCATION (Main > Train, where "Best Right Now" was): the list of spots + a Teleport button right next to it
+	local locationEntry = {
+		type = "dropdown", name = "Location", icon = "📍", options = tpOptions, default = tpChoice, width = 300,
+		desc = "Pick a training spot to teleport.",
+		inlineIcon = function(opt)
+			local at = tpIconAt[opt]
+			if at then return SPTS.btIcon, at end
+			return nil
+		end,
+		callback = function(opt) tpChoice = opt end,
+		-- the Teleport button (left of the list): takes you to the picked spot (if Auto Train is on, it brings you back to its spot)
+		sideButton = {
+			text = "Teleport", width = 120,
 			run = function()
 				local cf = tpCF[tpChoice]
 				local char = player.Character
@@ -6748,11 +6745,14 @@ do
 			end,
 		},
 	}
+	do
+		local at = table.find(trainEntries, bestRow)
+		if at then trainEntries[at] = locationEntry else trainEntries[#trainEntries + 1] = locationEntry end
+	end
 
 	TAB_SCRIPTS.Main = { pages = {
 		{ name = "Train", entries = trainEntries },
 		{ name = "Quest", entries = questEntries },
-		{ name = "Teleport", entries = teleportEntries },
 	} }
 
 	task.spawn(function()
@@ -12139,6 +12139,42 @@ local function buildDropdown(row, entry)
 	corner(btn, UDim.new(0, 14))
 	local st = stroke(btn, C.stroke, 1)
 	local btnScale = new("UIScale", { Scale = 1 }, btn)
+
+	-- SIDE BUTTON (entry.sideButton = { text, width, run }): an action button right next to the field, on its left
+	-- (same look as the hub's buttons: Done ✓ / Failed ✕ for a moment after a press)
+	if entry.sideButton then
+		local sb = entry.sideButton
+		local SBW = sb.width or 120
+		local sbtn = new("TextButton", {
+			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromOffset(RIGHT_X - W - 10, 42),
+			Size = UDim2.fromOffset(SBW, H), BackgroundColor3 = RUN_IDLE, AutoButtonColor = false,
+			Text = sb.text or "Run", TextColor3 = Color3.new(1, 1, 1), TextSize = 17, Font = Enum.Font.GothamMedium,
+		}, row)
+		corner(sbtn, UDim.new(0, 14))
+		Config.polish(sbtn)
+		local sbBusy = false
+		sbtn.MouseEnter:Connect(function() if not sbBusy then tween(sbtn, { BackgroundColor3 = RUN_HOVER }) end end)
+		sbtn.MouseLeave:Connect(function() if not sbBusy then tween(sbtn, { BackgroundColor3 = RUN_IDLE }) end end)
+		sbtn.MouseButton1Click:Connect(function()
+			if sbBusy then return end
+			sbBusy = true
+			sbtn.Text = "..."
+			task.spawn(function()
+				local ok, err = pcall(sb.run)
+				if not ok then warn(("[WORST Hub] '%s' failed: %s"):format(entry.name or "?", tostring(err))) end
+				if not alive then return end
+				sbtn.Text = ok and "Done ✓" or "Failed ✕"
+				tween(sbtn, { BackgroundColor3 = ok and RUN_OK or RUN_FAIL })
+				task.wait(1.5)
+				if not alive then return end
+				sbtn.Text = sb.text or "Run"
+				tween(sbtn, { BackgroundColor3 = RUN_IDLE })
+				sbBusy = false
+			end)
+		end)
+		-- (the description makes room for it)
+		if entry._desc then entry._desc.Size = UDim2.fromOffset(math.max(entry._desc.Size.X.Offset - SBW - 10, 200), 24) end
+	end
 
 	local txt = new("TextLabel", {
 		Position = UDim2.fromOffset(14, 0), Size = UDim2.fromOffset(W - 44, H), BackgroundTransparency = 1,
