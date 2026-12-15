@@ -5954,10 +5954,28 @@ do
 			-- "where you are", so the name never matched and it never jumped, even standing in the 1M BT area.
 			-- The NEAREST training spot decides (the 1B / 100B / 10T BT rooms are only 18-42 studs apart: only 1B jumps), within its
 			-- leash (and the random-spot radius).
+			local dumbJump = nil   -- { pos = where the dumbbell lifting started, ok = it is a jump area }
 			local function jumpAreaHere(hrp)
 				local cs = SPTS.currentSpot
 				if cs and JUMP_OK[cs.name] then return true end
 				if not hrp then return false end
+				-- DUMBBELL ("where you are", no fixed spot): decided ONCE where the lifting started - the nearest training spot within
+				-- 60 studs (the sun: the 10T Fist area). The W / S moving drifts you a few studs, which used to fail the tight check
+				-- below and stopped the jumps while you kept moving side to side.
+				if cs and cs.name == "where you are" then
+					if not dumbJump or (hrp.Position - dumbJump.pos).Magnitude > 60 then
+						local best, bestD
+						for _, list in pairs(SPTS.SPOTS) do
+							for _, sp in ipairs(list) do
+								local d = (hrp.Position - sp.cf.Position).Magnitude
+								if not bestD or d < bestD then best, bestD = sp, d end
+							end
+						end
+						dumbJump = { pos = hrp.Position, ok = best ~= nil and bestD <= 60 and JUMP_OK[best.name] == true }
+					end
+					return dumbJump.ok
+				end
+				dumbJump = nil
 				local best, bestD
 				for _, list in pairs(SPTS.SPOTS) do
 					for _, sp in ipairs(list) do
@@ -5981,13 +5999,16 @@ do
 							local hrp = char:FindFirstChild("HumanoidRootPart")
 							local along = 0
 							local farAway = false
-							if hrp and spotCF then
-								local off = hrp.Position - spotCF.Position
+							-- (dumbbell "where you are": no spot - it steers back toward where the lifting started instead, so the W / S
+							-- moving doesn't slowly walk you away; no teleport back, only the steering)
+							local refPos = spotCF and spotCF.Position or (dumbJump and dumbJump.pos)
+							if hrp and refPos then
+								local off = hrp.Position - refPos
 								local flat = Vector3.new(off.X, 0, off.Z)
 								-- NOT AT THE SPOT (just respawned, or a move that hasn't happened yet): no W / S taps at all. With the spot far away the
 								-- steering below taps ONE key all the time ("the button is pressed") and walks you off.
 								if flat.Magnitude > 25 then farAway = true end
-								if flat.Magnitude > LEASH and not SPTS.tpBlocked() then   -- drifted too far: back on the spot
+								if spotCF and flat.Magnitude > LEASH and not SPTS.tpBlocked() then   -- drifted too far: back on the spot
 									hrp.AssemblyLinearVelocity = Vector3.zero
 									SPTS.moveTo("Auto Train W/S leash", hrp, spotCF, false)
 									flat = Vector3.zero
