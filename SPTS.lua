@@ -7785,6 +7785,81 @@ do
 		while at <= now do at = at + period end
 		return at - now, RESET.guess[kind] == true
 	end
+	-- FLIP THE QUEST PAGES (once per session, for the token calculation): the game's quest panel has 4 pages, each its own frame
+	-- with "<" / ">" buttons - ScreenGui.MainQuestFrame (>), SpecialQuestFrame (< >), DailyQuestFrame (< >), WeeklyQuestFrame (<).
+	-- The one shared reset text (QuestResetTxt) shows the open page's timer, so the hub presses the buttons like your click:
+	-- to Daily (reads its timer), to Weekly (reads it), then back to the page you were on. Needs firesignal or getconnections.
+	local PAGE_ORDER = { "MainQuestFrame", "SpecialQuestFrame", "DailyQuestFrame", "WeeklyQuestFrame" }
+	local PAGE_IDX = {}
+	for i, n in ipairs(PAGE_ORDER) do PAGE_IDX[n] = i end
+	local function pressBtn(btn)
+		if not btn then return false end
+		for _, sigName in ipairs({ "Activated", "MouseButton1Click", "MouseButton1Down", "MouseButton1Up" }) do
+			local okS, sig = pcall(function() return btn[sigName] end)
+			if okS and sig then
+				local conns
+				if typeof(getconnections) == "function" then
+					local okC, c = pcall(getconnections, sig)
+					if okC and type(c) == "table" then conns = c end
+				end
+				if conns and #conns > 0 then   -- (the signal the game listens to: fired once)
+					if typeof(firesignal) == "function" then
+						pcall(firesignal, sig)
+					else
+						for _, c in ipairs(conns) do pcall(function() c:Fire() end) end
+					end
+					return true
+				elseif not conns and typeof(firesignal) == "function" and sigName == "MouseButton1Click" then
+					pcall(firesignal, sig)   -- (no getconnections: the usual click signal)
+					return true
+				end
+			end
+		end
+		return false
+	end
+	function SPTS.flipQuestPages()
+		if RESET.flipping then return end
+		RESET.flipping, RESET.flipped = true, true
+		task.spawn(function()
+			pcall(function()
+				local pg = player:FindFirstChild("PlayerGui")
+				local sg = pg and pg:FindFirstChild("ScreenGui")
+				if not sg then return end
+				local function current()
+					for _, n in ipairs(PAGE_ORDER) do
+						local f = sg:FindFirstChild(n)
+						if f and f:IsA("GuiObject") and f.Visible then return n end
+					end
+					return nil
+				end
+				local start = current()
+				if not start then return end   -- (can't tell which page is open: nothing pressed)
+				local function go(target)
+					for _ = 1, 5 do
+						local cur = current()
+						if not cur then return false end
+						if cur == target then return true end
+						local f = sg:FindFirstChild(cur)
+						local b = f and f:FindFirstChild(PAGE_IDX[target] > PAGE_IDX[cur] and "RightBtn" or "LeftBtn")
+						if not pressBtn(b) then return false end
+						task.wait(0.35)
+					end
+					return current() == target
+				end
+				for _, t in ipairs({ "DailyQuestFrame", "WeeklyQuestFrame" }) do
+					if go(t) then
+						task.wait(0.4)
+						RESET.labels = nil   -- (read the timer now)
+						SPTS.questResetIn(t == "DailyQuestFrame" and "Daily" or "Weekly")
+					end
+				end
+				go(start)   -- back to the page you had open
+				SPTS.log("info", "Quest pages flipped once to read the Daily / Weekly reset timers")
+			end)
+			RESET.flipping = false
+		end)
+	end
+	function SPTS.questResetFlipped() return RESET.flipped == true end
 	-- VIP (bought for a week / month / 3 months): Daily and Weekly quest rewards are doubled.
 	-- Read from the game's own player data (ClientPlrData.Inventory.Vip = { HaveVip, TimeLeft }). Returns true / false, or nil = can't tell.
 	function SPTS.hasVip()
@@ -7987,6 +8062,12 @@ do
 						end
 					end
 					table.sort(events, function(a, b) return a[1] < b[1] end)
+					-- a reset time only worked out from the clock: flip the quest pages once to read the game's own timers
+					if SPTS.flipQuestPages and not SPTS.questResetFlipped() then
+						local _, gD = SPTS.questResetIn("Daily")
+						local _, gW = SPTS.questResetIn("Weekly")
+						if gD or gW then SPTS.flipQuestPages() end
+					end
 					local vipText = vip == true and "VIP: Daily / Weekly rewards x2" or (vip == false and "no VIP" or "VIP: can't tell (not doubled)")
 					note = why and (why .. ", so quest rewards are not counted") or
 						((#items > 0 and table.concat(items, ", ") or "no quest rewards left right now") ..
