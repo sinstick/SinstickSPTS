@@ -157,8 +157,7 @@ SPTS.SPECIAL_SUB = {
 	["Fist Weight"] = { "Body Toughness", "Movement/Jump", "None" },   -- (Body Toughness = you go to the BT area WITH the dumbbell in hand; no Body Chains / Psychic)
 	["Body Toughness"] = { "Fist Strength", "Fist Weight", "Movement/Jump", "Psychic" },
 	["Body Chains"] = { "None" },   -- (the chain is held on its own)
-	-- Body Toughness: only under 1M Psychic Power (no Psychic area yet) -> the BT area (Death Grind / Rest Time too), meditating there
-	Psychic = { "None", "Body Toughness" },   -- ("None" first: picking Psychic never lands on the BT one by itself)
+	-- Psychic: NO Sub Train (Sinstick, v1.44 - the old "Body Toughness" one, meditating in the BT area under 1M PP, is gone)
 }
 -- EVERYONE ELSE uses the same Main Train list: the chain is only a Main Train (Body Chains has no Sub Train), Psychic has no Sub Train.
 SPTS.NORMAL_SUB = {
@@ -166,7 +165,7 @@ SPTS.NORMAL_SUB = {
 	["Fist Weight"] = { "Body Toughness", "Movement/Jump", "None" },
 	["Body Toughness"] = { "Fist Strength", "Fist Weight", "Movement/Jump", "Psychic" },
 }
-SPTS.SUB_FOR.Psychic = true   -- (training works the same for Normal and Special: only the extras differ)
+-- (Psychic has no Sub Train any more: SUB_FOR.Psychic stays unset)
 -- the Sub Train list of the Main Train shown now (nil = no Sub Train)
 function SPTS.subList() return SPTS.SPECIAL_SUB[SPTS.mainShown] end   -- (same lists for Normal and Special)
 -- HIDDEN UNTIL YOU HAVE THEM: Fist Weight / Body Chains only show when the tool is in your inventory AND your stat is
@@ -219,7 +218,7 @@ function SPTS.applySpecial()
 	local shown, sub = SPTS.mainShown, SPTS.subTrain
 	SPTS.fistWeight = shown == "Fist Weight"
 	SPTS.bodyChains = shown == "Body Chains"
-	if shown == "Psychic" and sub == "Body Toughness" then
+	if false and shown == "Psychic" and sub == "Body Toughness" then   -- (Psychic has no Sub Train any more)
 		-- Psychic + Body Toughness (under 1M PP): you meditate IN the BT area - so it trains like Body Toughness
 		-- (the BT spots, Death Grind, Rest Time), with the Meditate tool in your hand
 		SPTS.mainTrain = "Body Toughness"
@@ -6308,7 +6307,7 @@ do
 				if SPTS.psyUnder1M() then
 					local btOpen = false
 					for _, q in ipairs(list) do if not q.done and q.mode == "Body Toughness" and q.cur then btOpen = true end end
-					if btOpen or (SPTS.mainShown == "Psychic" and SPTS.subTrain == "Body Toughness") then return "Psychic", "Body Toughness" end
+					local _ = btOpen   -- (Psychic has no Sub Train any more: Auto Quest trains Psychic on its own)
 				end
 				return "Psychic", "None"
 			end
