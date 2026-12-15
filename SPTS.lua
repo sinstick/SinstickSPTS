@@ -4564,10 +4564,11 @@ do
 			local k = table.find(WEIGHT_OPTS, opt)
 			return k ~= nil and k > 1 and (k - 1) > (SPTS.bestWeightIdx and SPTS.bestWeightIdx() or 7)
 		end,
+		isDim = function(opt) return opt == "Auto" end,   -- (Auto: grey like "None", still pickable)
 		textFx = function(lab, opt) if SPTS.dumbbellTextFx then SPTS.dumbbellTextFx(lab, opt) end end,
 		inlineIcon = function(opt)
 			local k = table.find(WEIGHT_OPTS, opt)
-			if not k then return nil end
+			if not k or k == 1 then return nil end   -- (Auto: no picture)
 			local n = (k == 1) and (SPTS.bestWeightIdx and SPTS.bestWeightIdx() or 0) or (k - 1)
 			if n < 1 then return nil end
 			local icons = SPTS.tpIcons or {}
@@ -11692,7 +11693,7 @@ local function weightOfText(text)
 	text = tostring(text)
 	local r = text:match("^Weight (%u+)$")
 	if r then for i, v in ipairs(WEIGHT_ROMAN) do if v == r then return i end end end
-	if text == "Dumbbells" or text == "Auto" then return "inUse" end
+	if text == "Dumbbells" then return "inUse" end   -- (Auto: plain grey, no colours)
 	return nil
 end
 local dumbIdx, dumbIdxAt, dumbLoop = 0, -1, false
@@ -12673,6 +12674,17 @@ local function buildDropdown(row, entry)
 	end
 	inlineIcon(txt, current)
 	if entry.textFx then pcall(entry.textFx, txt, current) end
+	if entry.inlineIcon then
+		-- (the custom pictures are downloaded a moment after the hub opens: the box is drawn before that, so it takes the
+		-- picture again a few times - same spacing as the list - instead of keeping the game's stand-in icon)
+		task.spawn(function()
+			for _ = 1, 20 do
+				task.wait(1.5)
+				if not (alive and txt.Parent) then return end
+				inlineIcon(txt, txt.Text)
+			end
+		end)
+	end
 
 	local CHEV_REST = UDim2.new(1, -22, 0.5, 0)
 	local chev = new("Frame", {
