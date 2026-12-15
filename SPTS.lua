@@ -16177,6 +16177,9 @@ do
 		}
 	end
 
+	-- INSTANT OPEN (Sinstick): no "Verified" card and no opening animation - the hub is just there, right away.
+	-- (false = the author's opening again: the Verified card that grows into the hub)
+	local INSTANT_OPEN = true
 	task.spawn(function()
 		local t0 = os.clock()
 		local t2                      -- when phase 2 (the tabs / pages being drawn) started
@@ -16188,14 +16191,14 @@ do
 		if not (type(ho) == "table" and tonumber(ho.x) and tonumber(ho.y) and tonumber(ho.w) and tonumber(ho.h)
 			and tonumber(ho.t) and os.clock() - ho.t < 90) then ho = nil end
 		-- no key card: our own small "Verified" card first (the old drawn-lines opening is only a fallback if it breaks)
-		if not ho then
+		if not ho and not INSTANT_OPEN then
 			local okSeed, seedHo = pcall(playSeedCard)
 			if okSeed and type(seedHo) == "table" then ho = seedHo
 			elseif not okSeed then warn("[WORST Hub] Opening card: " .. tostring(seedHo)) end
 			if not alive then return end
 		end
 		local fx
-		if not ho then
+		if not ho and not INSTANT_OPEN then
 			local okFx
 			okFx, fx = pcall(buildIntroFX)
 			if not okFx then warn("[WORST Hub] Opening animation: " .. tostring(fx)) fx = { update = function() end } end
@@ -16256,6 +16259,12 @@ do
 				if panelRec then panelRec.val = FX.bg and FX.panelTrans or 0 end
 				for _, e2 in ipairs(rec) do if e2.obj.Parent then put(e2, e2.grp and e2.grp.a or alphaNow) end end
 				return k >= 1
+			end
+		end
+		if INSTANT_OPEN and not ho then   -- (one step: everything at full - the finish below shows it exactly as normal)
+			growStep = function()
+				for _, g in ipairs(allGroups) do g.p, g.a = 1, 1 end
+				return true
 			end
 		end
 		record.openingStarted = true
