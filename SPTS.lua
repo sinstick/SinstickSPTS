@@ -12166,8 +12166,8 @@ local function buildDropdown(row, entry)
 		}, lab)
 		ic.ZIndex = lab.ZIndex
 		ic.Image = img
-		ic.Size = UDim2.fromOffset(lab.TextSize + 2, lab.TextSize + 2)
-		ic.Position = UDim2.new(0, okX and sz.X or 0, 0.5, 0)
+		ic.Size = UDim2.fromOffset(lab.TextSize + 6, lab.TextSize + 6)   -- (a bit bigger than the text)
+		ic.Position = UDim2.new(0, (okX and sz.X or 0) - 2, 0.5, 0)   -- (a little into the space before it: closer to the text)
 		ic.ImageTransparency = lab.TextTransparency
 		if not old then
 			lab:GetPropertyChangedSignal("TextTransparency"):Connect(function() ic.ImageTransparency = lab.TextTransparency end)
