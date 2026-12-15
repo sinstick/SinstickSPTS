@@ -7733,15 +7733,10 @@ do
 			desc = "A time from now (a plain number = minutes). It shows how many tokens you will have then.",
 			callback = function(text) TK.time = TK.parseDur(text) end,
 		},
-		{
-			type = "toggle", name = "Include Quests?", icon = "📜", default = true,
-			desc = "Adds the token rewards of the unfinished Main and Daily quests (each one when it would finish, one after another). Not counted while Auto Kill (Hunt) is on.",
-			callback = function(v) TK.quests = v == true end,
-		},
 		calcResult,
 	}
-	for i, e in ipairs(estimateEntries) do   -- rows 2-4 = stat rows, 5-8 = token rows (the dropdown is row 1, the result is last)
-		if i >= 2 and i <= 4 then TK.statRows[#TK.statRows + 1] = e elseif i >= 5 and i <= 8 then TK.tokRows[#TK.tokRows + 1] = e end
+	for i, e in ipairs(estimateEntries) do   -- rows 2-4 = stat rows, 5-7 = token rows (the dropdown is row 1, the result is last)
+		if i >= 2 and i <= 4 then TK.statRows[#TK.statRows + 1] = e elseif i >= 5 and i <= 7 then TK.tokRows[#TK.tokRows + 1] = e end
 	end
 	local function calcRefresh()
 		if calcResult._desc then
@@ -7751,11 +7746,12 @@ do
 			TK.apply()
 			local t
 			if st.tokens then
-				-- TOKENS: 500 every minute + (Include Quests) the Main / Daily quest rewards, each added when its part would be finished
+				-- TOKENS: 500 every minute (pure AFK) + (ADAPTIVE Calculator only) the Main / Daily quest rewards, each added when
+				-- its part would be finished. "Calculator" (Adaptive off) = only the minutes.
 				local rate = TK.perMin / 60
 				local tcur = TK.have or (SPTS.getTokens and SPTS.getTokens())
-				local events, note = {}, "quests not included"
-				if TK.quests then
+				local events, note = {}, "quests not included (Adaptive off: AFK only)"
+				if SPTS.calcAdaptive ~= false then
 					local cum, unk, why, warns, items = 0, 0, nil, {}, {}
 					for _, kind in ipairs({ "Main", "Daily" }) do
 						local parts, reason, warn = SPTS.questParts(kind)
