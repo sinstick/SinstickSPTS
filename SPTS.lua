@@ -7695,6 +7695,18 @@ do
 	-- (Weekly shows days "0d", Daily doesn't), else a "weekly" in its path. Each reset seen is remembered as a clock time,
 	-- so it still works while the text isn't shown; a reset that has passed moves on by 24 h / 7 days.
 	local RESET = { at = {}, labels = nil, scanAt = 0 }
+	-- the reset times are SAVED (quest_resets.json in the hub's folder): after a reload / rejoin / hop the hub still knows the
+	-- Weekly reset even while the shared timer shows the Daily one (and the other way round)
+	local RESET_FILE = "quest_resets.json"
+	pcall(function()
+		local d = HttpService:JSONDecode(Store.read(RESET_FILE) or "{}")
+		for _, k in ipairs({ "Daily", "Weekly" }) do
+			if tonumber(d[k]) then RESET.at[k] = tonumber(d[k]) end
+		end
+	end)
+	local function saveResets()
+		pcall(Store.write, RESET_FILE, HttpService:JSONEncode({ Daily = RESET.at.Daily, Weekly = RESET.at.Weekly }))
+	end
 	local function parseReset(txt)
 		local rest = tostring(txt or ""):lower():match("reset in%s*:?%s*(.+)$")
 		if not rest then return nil end
@@ -7733,7 +7745,9 @@ do
 				local path = l:GetFullName():lower()
 				local pd, pw = path:find("daily", 1, true) ~= nil, path:find("weekly", 1, true) ~= nil
 				local k = days and "Weekly" or ((pw and not pd) and "Weekly" or "Daily")
+				local prev = RESET.at[k]
 				RESET.at[k] = now + sec
+				if not prev or math.abs(prev - RESET.at[k]) > 90 then saveResets() end   -- (saved when it changes, not every second)
 			end)
 		end
 		local at = RESET.at[kind]
