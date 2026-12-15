@@ -6731,7 +6731,7 @@ do
 			return nil
 		end,
 		callback = function(opt) tpChoice = opt end,
-		-- the Teleport button (left of the list): takes you to the picked spot (if Auto Train is on, it brings you back to its spot)
+		-- the Teleport button (right of the list): takes you to the picked spot (if Auto Train is on, it brings you back to its spot)
 		sideButton = {
 			text = "Teleport", width = 120,
 			run = function()
@@ -12140,18 +12140,20 @@ local function buildDropdown(row, entry)
 	local st = stroke(btn, C.stroke, 1)
 	local btnScale = new("UIScale", { Scale = 1 }, btn)
 
-	-- SIDE BUTTON (entry.sideButton = { text, width, run }): an action button right next to the field, on its left
+	-- SIDE BUTTON (entry.sideButton = { text, width, run }): an action button right next to the field, on its RIGHT
+	-- (at the row's right edge; the field moves left to make room)
 	-- (same look as the hub's buttons: Done ✓ / Failed ✕ for a moment after a press)
 	if entry.sideButton then
 		local sb = entry.sideButton
 		local SBW = sb.width or 120
 		local sbtn = new("TextButton", {
-			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromOffset(RIGHT_X - W - 10, 42),
+			AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromOffset(RIGHT_X, 42),
 			Size = UDim2.fromOffset(SBW, H), BackgroundColor3 = RUN_IDLE, AutoButtonColor = false,
 			Text = sb.text or "Run", TextColor3 = Color3.new(1, 1, 1), TextSize = 17, Font = Enum.Font.GothamMedium,
 		}, row)
 		corner(sbtn, UDim.new(0, 14))
 		Config.polish(sbtn)
+		btn.Position = UDim2.fromOffset(RIGHT_X - SBW - 10, 42)   -- (the field, left of the button)
 		local sbBusy = false
 		sbtn.MouseEnter:Connect(function() if not sbBusy then tween(sbtn, { BackgroundColor3 = RUN_HOVER }) end end)
 		sbtn.MouseLeave:Connect(function() if not sbBusy then tween(sbtn, { BackgroundColor3 = RUN_IDLE }) end end)
