@@ -7635,8 +7635,8 @@ do
 		return out, nil, nil, resetIn, full
 	end
 	-- QUEST RESET TIMERS: the game's "Reset in : 22h 56m" (Daily) and "Reset in : 0d 22h 55m" (Weekly) texts. They are NOT inside the
-	-- quest panels, so the whole game screen is searched (every 15 s; the labels found are kept). Which one is which: a "daily" /
-	-- "weekly" in its path, else its format (Weekly shows days "0d", Daily doesn't). Each reset seen is remembered as a clock time,
+	-- quest panels, so the whole game screen is searched (every 15 s; the labels found are kept). Which one is which: its format
+	-- (Weekly shows days "0d", Daily doesn't), else a "weekly" in its path. Each reset seen is remembered as a clock time,
 	-- so it still works while the text isn't shown; a reset that has passed moves on by 24 h / 7 days.
 	local RESET = { at = {}, labels = nil, scanAt = 0 }
 	local function parseReset(txt)
@@ -7672,8 +7672,11 @@ do
 				if not l.Parent then return end
 				local sec, days = parseReset(l.Text)
 				if not sec then return end
+				-- which timer: the FORMAT first (Weekly shows days "0d 22h 55m", Daily doesn't), the path only when it names
+				-- just one of them (a shared "DailyandWeekly..." frame names both)
 				local path = l:GetFullName():lower()
-				local k = (path:find("weekly", 1, true) and "Weekly") or (path:find("daily", 1, true) and "Daily") or (days and "Weekly" or "Daily")
+				local pd, pw = path:find("daily", 1, true) ~= nil, path:find("weekly", 1, true) ~= nil
+				local k = days and "Weekly" or ((pw and not pd) and "Weekly" or "Daily")
 				RESET.at[k] = now + sec
 			end)
 		end
