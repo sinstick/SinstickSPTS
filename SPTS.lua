@@ -155,8 +155,9 @@ SPTS.SPECIAL_SUB = {
 	["Fist Strength"] = { "Fist Strength", "Movement/Jump", "None" },   -- (Fist Strength grey: it's already the Main Train)
 	-- the dumbbell works anywhere, so with Fist Weight the Fist spot is used (no teleport) - one tool at a time, never two
 	["Dumbbells"] = { "Body Toughness", "Movement/Jump", "None" },   -- (Body Toughness = you go to the BT area WITH the dumbbell in hand; no Body Chains / Psychic)
-	["Body Toughness"] = { "Fist Strength", "Dumbbells", "Movement/Jump", "Psychic" },
-	["Body Chains"] = { "None" },   -- (the chain is held on its own)
+	-- Body Toughness (v1.44): Movement Speed = only the W / S moving, Jump Force = only the jumps, MS/JF = both (the old Movement/Jump)
+	["Body Toughness"] = { "Fist Strength", "Dumbbells", "Movement Speed", "Jump Force", "MS/JF", "Psychic" },
+	-- Body Chains: NO Sub Train (v1.44 - the chain is held on its own)
 	-- Psychic: NO Sub Train (Sinstick, v1.44 - the old "Body Toughness" one, meditating in the BT area under 1M PP, is gone)
 	-- Movement Speed / Jump Power (v1.44): the Fist tool or the dumbbell in your hand on the treadmill / trampoline.
 	-- "None" first = nothing in your hands is touched (the default)
@@ -167,7 +168,7 @@ SPTS.SPECIAL_SUB = {
 SPTS.NORMAL_SUB = {
 	["Fist Strength"] = { "Fist Strength", "Movement/Jump", "None" },
 	["Dumbbells"] = { "Body Toughness", "Movement/Jump", "None" },
-	["Body Toughness"] = { "Fist Strength", "Dumbbells", "Movement/Jump", "Psychic" },
+	["Body Toughness"] = { "Fist Strength", "Dumbbells", "Movement Speed", "Jump Force", "MS/JF", "Psychic" },
 }
 -- (Psychic has no Sub Train any more: SUB_FOR.Psychic stays unset)
 SPTS.SUB_FOR["Movement Speed"], SPTS.SUB_FOR["Jump Power"] = true, true   -- (Fist Strength / Dumbbells / None)
@@ -262,8 +263,11 @@ SPTS.currentSpot = nil    -- { mode = "...", name = "..." }: where Auto Train ha
 -- true when the Sub Train wears the leg weight and moves / jumps
 function SPTS.subMoves(sub)
 	sub = sub or SPTS.subTrain
-	return sub == SPTS.MOVE_SUB or sub == SPTS.FIST_MOVE
+	return sub == SPTS.MOVE_SUB or sub == SPTS.FIST_MOVE or sub == "MS/JF" or sub == "Movement Speed" or sub == "Jump Force"
 end
+-- (Body Toughness Sub Train) only the moving / only the jumping
+function SPTS.subNoJump(sub) sub = sub or SPTS.subTrain return sub == "Movement Speed" end
+function SPTS.subNoMove(sub) sub = sub or SPTS.subTrain return sub == "Jump Force" end
 
 -- TRAINING SPOTS: one list per Main Train option. at = the stat you need before the hub sends you there
 -- (Body Toughness, numbers from the game's owner: real = "Req" (recommended), at = "Min" (you survive one tick: Death Grind ON
@@ -4498,6 +4502,8 @@ do
 			if SPTS.SUB_FOR[SPTS.mainTrain] then SPTS.subTrain = "None" end
 			return
 		end
+		-- Body Toughness: the old "Movement/Jump" / "Fist + Move/Jump" (saved settings, Auto Quest) is "MS/JF" now
+		if table.find(want, "MS/JF") and (SPTS.subTrain == SPTS.MOVE_SUB or SPTS.subTrain == SPTS.FIST_MOVE) then SPTS.subTrain = "MS/JF" end
 		table.clear(subOpts)
 		for _, o in ipairs(SPTS.usable(want, SPTS.subTrain)) do subOpts[#subOpts + 1] = o end
 		local pickOpt = table.find(subOpts, SPTS.subTrain) and SPTS.subTrain or subOpts[1]
@@ -6048,7 +6054,9 @@ do
 								if look and look.Magnitude > 0.01 then along = flat:Dot(look.Unit) end
 							end
 							local function tap(kc) keyState(kc, true); task.wait(WIGGLE_HOLD); keyState(kc, false) end
-							if SPTS.noTpLeft() > 0 then
+							if SPTS.subNoMove() then
+								task.wait(WIGGLE_HOLD * 2)   -- (Sub Train "Jump Force": jumps only, no W / S)
+							elseif SPTS.noTpLeft() > 0 then
 								tap(Enum.KeyCode.W); tap(Enum.KeyCode.S)   -- (Anti Staff: keeps doing the movement where you are, no steering back)
 							elseif farAway then
 								task.wait(0.3)
@@ -6063,7 +6071,7 @@ do
 							-- slipping off) is the game's "start flying" - so it jumps only when your feet are on something
 							local onGround = hum.FloorMaterial ~= Enum.Material.Air
 								and hum:GetState() ~= Enum.HumanoidStateType.Freefall and hum:GetState() ~= Enum.HumanoidStateType.Jumping
-							if onGround and os.clock() - lastJump >= JUMP_EVERY and jumpAreaHere(char:FindFirstChild("HumanoidRootPart")) then
+							if onGround and not SPTS.subNoJump() and os.clock() - lastJump >= JUMP_EVERY and jumpAreaHere(char:FindFirstChild("HumanoidRootPart")) then
 								lastJump = os.clock()
 								keyState(Enum.KeyCode.Space, true); task.wait(0.05); keyState(Enum.KeyCode.Space, false)
 							end
@@ -6081,7 +6089,11 @@ do
 			-- Body Toughness / Fist main with Sub Train "Movement/Jump" -> both (the weight must work for moving AND jumping)
 			local function weightModes(mode)
 				if SPTS.MODE_STAT[mode] then return { mode } end
-				if SPTS.SUB_FOR[mode] and SPTS.subMoves() and not SPTS.belowMin then return { "Movement Speed", "Jump Power" } end
+				if SPTS.SUB_FOR[mode] and SPTS.subMoves() and not SPTS.belowMin then
+					if SPTS.subNoJump() then return { "Movement Speed" } end   -- (Sub Train "Movement Speed")
+					if SPTS.subNoMove() then return { "Jump Power" } end       -- (Sub Train "Jump Force")
+					return { "Movement Speed", "Jump Power" }
+				end
 				return nil
 			end
 
