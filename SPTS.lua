@@ -1962,7 +1962,7 @@ if not game:IsLoaded() then game.Loaded:Wait() end
 local f = %q
 if isfile and readfile and isfile(f) and readfile(f) == "0" then return end
 task.wait(3)
-loadstring(game:HttpGet(%q .. "?t=" .. os.time()))()   -- (the number makes the executor fetch a fresh copy, not a cached old one)
+loadstring(game:HttpGet(%q .. "?Sinstick=" .. os.time()))()   -- (the number makes the executor fetch a fresh copy, not a cached old one)
 ]]):format(game.PlaceId, STORE_DIR .. "/autoexec.txt", SCRIPT_URL))
 		return true
 	end
@@ -2326,7 +2326,7 @@ local TAB_SCRIPTS = {
 				local owner, repo, branch, path = url:match("^https://raw%.githubusercontent%.com/([^/]+)/([^/]+)/refs/heads/([^/]+)/(.+)$")
 				local sha, src
 				if owner then
-					local ok, body = pcall(get, ("https://api.github.com/repos/%s/%s/commits/%s?t=%d"):format(owner, repo, branch, os.time()))
+					local ok, body = pcall(get, ("https://api.github.com/repos/%s/%s/commits/%s?Sinstick=%d"):format(owner, repo, branch, os.time()))
 					local ok2, data = pcall(function() return HttpService:JSONDecode(body) end)
 					sha = ok and ok2 and type(data) == "table" and type(data.sha) == "string" and data.sha or nil
 					if sha then
@@ -2335,7 +2335,7 @@ local TAB_SCRIPTS = {
 					end
 				end
 				if not src then
-					local ok, body = pcall(get, url .. "?t=" .. os.time())
+					local ok, body = pcall(get, url .. "?Sinstick=" .. os.time())
 					if not ok then fail("couldn't download the script: " .. tostring(body)) end
 					src = body
 				end
