@@ -11090,7 +11090,7 @@ if SPTS.SPECIAL and TAB_SCRIPTS.Hunt and TAB_SCRIPTS.Hunt.pages and TAB_SCRIPTS.
 	}
 	local vicRow = {
 		type = "toggle", name = "Victory", icon = "🏆", noSave = true,
-		desc = "Waits until the picked Player turns Lawbreaker (or hits you), then Sphere Punches them until they're dead. While waiting, your other features keep running.",
+		desc = "Waits until the picked Player turns Lawbreaker (or the game says they hit you), then Sphere Punches them until they're dead. While waiting, your other features keep running.",
 		callback = function(v)
 			vicOn = v == true
 			vicRun = vicRun + 1
@@ -11104,7 +11104,12 @@ if SPTS.SPECIAL and TAB_SCRIPTS.Hunt and TAB_SCRIPTS.Hunt.pages and TAB_SCRIPTS.
 					local hum, hrp = partsOf(player)
 					local th, thrp = partsOf(t)
 					if hum then
-						if lastHp and hum.Health < lastHp - 1 and thrp and hrp and (thrp.Position - hrp.Position).Magnitude < 60 then hitAt = os.clock() end
+						-- "they hit you" = you lost HP AND the game tagged the Grind Player as the one who hurt you (the "creator" tag).
+						-- (Any HP loss used to count - a Body Toughness area's damage tick with them nearby made Victory punch FIRST.)
+						local tag = hum:FindFirstChild("creator")
+						local by = tag and tag:IsA("ObjectValue") and tag.Value
+						local byThem = t ~= nil and by ~= nil and (by == t or by == t.Character)
+						if lastHp and hum.Health < lastHp - 1 and byThem then hitAt = os.clock() end
 						lastHp = hum.Health
 					end
 					if not t then say(noTargetText())
