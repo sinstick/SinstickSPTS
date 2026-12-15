@@ -8010,6 +8010,7 @@ do
 				local rate = TK.perMin / 60
 				local tcur = TK.have or (SPTS.getTokens and SPTS.getTokens())
 				local events, note = {}, "quests not included (Adaptive off: AFK only)"
+				local calcErr = false   -- (something couldn't be read: the red note after the result)
 				if SPTS.calcAdaptive ~= false then
 					local cum, unk, why, warns, items, resets = 0, 0, nil, {}, {}, {}
 					local vip = SPTS.hasVip()
@@ -8018,9 +8019,12 @@ do
 						local parts, reason, warn, resetIn, full = SPTS.questParts(kind)
 						local guessed = kind ~= "Main" and select(2, SPTS.questResetIn(kind)) == true
 						if not parts then
+							calcErr = true
 							if kind == "Main" then why = reason break end   -- (Main panel missing / Auto Kill on: nothing counted)
 							warns[#warns + 1] = reason
 						else
+							if warn or reason then calcErr = true end
+							if reason then warns[#warns + 1] = reason end
 							if warn then warns[#warns + 1] = warn end
 							local late = 0
 							for _, pt in ipairs(parts) do
@@ -8057,6 +8061,7 @@ do
 								resets[#resets + 1] = ("every %s reset +%s (next in %s%s)"):format(kind, SPTS.fmt(each), duration(resetIn),
 									guessed and ", from the usual reset time" or "")
 							elseif period and not resetIn then
+								calcErr = true
 								warns[#warns + 1] = "can't read the " .. kind .. " reset timer, so future " .. kind .. " resets are not counted"
 							end
 						end
@@ -8068,6 +8073,7 @@ do
 						local _, gW = SPTS.questResetIn("Weekly")
 						if gD or gW then SPTS.flipQuestPages() end
 					end
+					if unk > 0 or vip == nil then calcErr = true end
 					local vipText = vip == true and "VIP: Daily / Weekly rewards x2" or (vip == false and "no VIP" or "VIP: can't tell (not doubled)")
 					note = why and (why .. ", so quest rewards are not counted") or
 						((#items > 0 and table.concat(items, ", ") or "no quest rewards left right now") ..
@@ -8096,21 +8102,18 @@ do
 				elseif not TK.time and not TK.want then
 					t = ("Fill 'How much do you want?' (how long it takes) or 'How long from now?' (how many you will have). You get %d tokens every minute."):format(TK.perMin)
 				else
+					-- short: "After [time]: ~[tokens] | Reach [tokens]: ~[time]" (+ a red note when something couldn't be read)
 					local lines = {}
 					if TK.time then
-						local after = tokensAt(TK.time)
-						lines[#lines + 1] = ("After %s: ~%s tokens (now %s, +%s from the minutes, +%s from quests)"):format(duration(TK.time), SPTS.fmt(after),
-							SPTS.fmt(tcur), SPTS.fmt(rate * TK.time), SPTS.fmt(after - tcur - rate * TK.time))
+						lines[#lines + 1] = ("After %s: ~%s"):format(duration(TK.time), SPTS.fmt(tokensAt(TK.time)))
 					end
 					if TK.want then
-						if tcur >= TK.want then lines[#lines + 1] = "You already have " .. SPTS.fmt(TK.want) .. " tokens!"
-						else
-							local tt = timeTo(TK.want)
-							local fin = os.date("*t", os.time() + math.floor(tt))
-							lines[#lines + 1] = ("To reach %s tokens: ~%s (around %02d:%02d)"):format(SPTS.fmt(TK.want), duration(tt), fin.hour, fin.min)
-						end
+						if tcur >= TK.want then lines[#lines + 1] = "You already have " .. SPTS.fmt(TK.want) .. "!"
+						else lines[#lines + 1] = ("Reach %s: ~%s"):format(SPTS.fmt(TK.want), duration(timeTo(TK.want))) end
 					end
-					t = table.concat(lines, "  ·  ") .. "  ·  " .. TK.perMin .. "/min  ·  " .. note .. "  ·  spending is not counted"
+					t = table.concat(lines, " | ")
+					if calcErr then t = t .. '  <font color="rgb(255,90,90)">a calculation error may be available</font>' end
+					SPTS.tokenNote = note   -- (the long details, for checking: what was counted and what couldn't be read)
 				end
 			elseif not cur then
 				t = "Type your current stat (or open the game's stats menu once so the hub can read it)."
