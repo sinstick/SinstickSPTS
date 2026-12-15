@@ -7614,14 +7614,19 @@ do
 		-- DAILY / WEEKLY: every quest not claimed yet (the button says "Done" once claimed)
 		--   finished = its reward counts right away (any kind, Movement / Jump too)
 		--   not finished = Fist / Body / Psychic only (the others have no time estimate), when its time can be worked out
-		local out = {}
+		--   not finished Movement / Jump (or anything else without a time) = done by the reset (you finish every quest)
+		-- full = the rewards of the WHOLE panel (claimed ones too): what every future reset brings again
+		local out, full = {}, 0
 		for _, q in ipairs(list) do
 			local key = q.mode and QUEST_KEY[q.mode]
+			full = full + (SPTS.parse(q.reward) or 0)
 			if not q.claimed then
 				if q.done then
 					out[#out + 1] = { kind = kind, name = q.name, t = 0, reward = SPTS.parse(q.reward) }
 				elseif key and q.cur and q.goal then
 					out[#out + 1] = { kind = kind, name = q.name, t = (SPTS.estimateTick(key, q.cur, q.goal)), reward = SPTS.parse(q.reward) }
+				else
+					out[#out + 1] = { kind = kind, name = q.name, atReset = true, reward = SPTS.parse(q.reward) }
 				end
 			end
 		end
@@ -7649,7 +7654,7 @@ do
 				end
 			end
 		end)
-		return out, nil, nil, resetIn
+		return out, nil, nil, resetIn, full
 	end
 	-- VIP (bought for a week / month / 3 months): Daily and Weekly quest rewards are doubled.
 	-- Read from the game's own player data (ClientPlrData.Inventory.Vip = { HaveVip, TimeLeft }). Returns true / false, or nil = can't tell.
@@ -7802,11 +7807,11 @@ do
 				local tcur = TK.have or (SPTS.getTokens and SPTS.getTokens())
 				local events, note = {}, "quests not included (Adaptive off: AFK only)"
 				if SPTS.calcAdaptive ~= false then
-					local cum, unk, why, warns, items = 0, 0, nil, {}, {}
+					local cum, unk, why, warns, items, resets = 0, 0, nil, {}, {}, {}
 					local vip = SPTS.hasVip()
 					local vipX = vip and 2 or 1
 					for _, kind in ipairs({ "Main", "Daily", "Weekly" }) do
-						local parts, reason, warn, resetIn = SPTS.questParts(kind)
+						local parts, reason, warn, resetIn, full = SPTS.questParts(kind)
 						if not parts then
 							if kind == "Main" then why = reason break end   -- (Main panel missing / Auto Kill on: nothing counted)
 							warns[#warns + 1] = reason
@@ -7814,7 +7819,13 @@ do
 							if warn then warns[#warns + 1] = warn end
 							local late = 0
 							for _, pt in ipairs(parts) do
-								if pt.t then
+								if pt.atReset then   -- (no time estimate, e.g. Jump Force: you finish it before the reset)
+									local rw = pt.reward and pt.reward > 0 and pt.reward * vipX
+									if rw and resetIn then
+										events[#events + 1] = { resetIn, rw }
+										items[#items + 1] = ("%s +%s by the reset (%s)"):format(kind, SPTS.fmt(rw), pt.name or "?")
+									else unk = unk + 1 end
+								elseif pt.t then
 									local rw = pt.reward and pt.reward > 0 and pt.reward * (kind == "Main" and 1 or vipX)
 									if resetIn and cum + pt.t > resetIn then
 										if rw then late = late + 1 end   -- (would finish after this panel resets: no reward - and not trained)
@@ -7828,12 +7839,27 @@ do
 								else unk = unk + 1 end
 							end
 							if late > 0 then warns[#warns + 1] = ("%d %s quest(s) would finish after its reset"):format(late, kind) end
+							-- EVERY FUTURE RESET: a whole new set of quests, all finished (to get the most tokens) = the panel's full
+							-- rewards again, counted at each reset (Daily every 24 h, Weekly every 7 days), up to 2 years ahead
+							local period = (kind == "Daily" and 86400) or (kind == "Weekly" and 7 * 86400) or nil
+							if period and resetIn and full and full > 0 then
+								local each = full * vipX
+								local n = 0
+								for tt = resetIn, 730 * 86400, period do
+									events[#events + 1] = { tt, each }
+									n = n + 1
+								end
+								resets[#resets + 1] = ("every %s reset +%s (next in %s)"):format(kind, SPTS.fmt(each), duration(resetIn))
+							elseif period and not resetIn then
+								warns[#warns + 1] = "can't read the " .. kind .. " reset timer, so future " .. kind .. " resets are not counted"
+							end
 						end
 					end
 					table.sort(events, function(a, b) return a[1] < b[1] end)
 					local vipText = vip == true and "VIP: Daily / Weekly rewards x2" or (vip == false and "no VIP" or "VIP: can't tell (not doubled)")
 					note = why and (why .. ", so quest rewards are not counted") or
-						((#items > 0 and table.concat(items, ", ") or "no quest rewards left to add") ..
+						((#items > 0 and table.concat(items, ", ") or "no quest rewards left right now") ..
+							(#resets > 0 and (", " .. table.concat(resets, ", ") .. " (you finish every quest)") or "") ..
 							(unk > 0 and (", " .. unk .. " part(s) can't be worked out") or "") .. (#warns > 0 and (" (" .. table.concat(warns, "; ") .. ")") or "")
 							.. "  ·  " .. vipText)
 				end
