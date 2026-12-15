@@ -152,7 +152,8 @@ SPTS.SPECIAL_MAIN = {
 }
 -- [Special] Sub Train options of each Main Train (Movement Speed / Jump Power have none)
 SPTS.SPECIAL_SUB = {
-	["Fist Strength"] = { "Fist Strength", "Movement/Jump", "None" },   -- (Fist Strength grey: it's already the Main Train)
+	-- (Fist Strength grey: it's already the Main Train). v1.44: None before the moving ones, and Movement/Jump split in three
+	["Fist Strength"] = { "Fist Strength", "None", "Movement Speed", "Jump Force", "MS/JF" },
 	-- the dumbbell works anywhere, so with Fist Weight the Fist spot is used (no teleport) - one tool at a time, never two
 	["Dumbbells"] = { "Body Toughness", "Movement/Jump", "None" },   -- (Body Toughness = you go to the BT area WITH the dumbbell in hand; no Body Chains / Psychic)
 	-- Body Toughness (v1.44): Movement Speed = only the W / S moving, Jump Force = only the jumps, MS/JF = both (the old Movement/Jump)
@@ -166,7 +167,7 @@ SPTS.SPECIAL_SUB = {
 }
 -- EVERYONE ELSE uses the same Main Train list: the chain is only a Main Train (Body Chains has no Sub Train), Psychic has no Sub Train.
 SPTS.NORMAL_SUB = {
-	["Fist Strength"] = { "Fist Strength", "Movement/Jump", "None" },
+	["Fist Strength"] = { "Fist Strength", "None", "Movement Speed", "Jump Force", "MS/JF" },
 	["Dumbbells"] = { "Body Toughness", "Movement/Jump", "None" },
 	["Body Toughness"] = { "Fist Strength", "Dumbbells", "Movement Speed", "Jump Force", "MS/JF", "Psychic" },
 }
@@ -4502,15 +4503,17 @@ do
 			if SPTS.SUB_FOR[SPTS.mainTrain] then SPTS.subTrain = "None" end
 			return
 		end
-		-- Body Toughness: the old "Movement/Jump" / "Fist + Move/Jump" (saved settings, Auto Quest) is "MS/JF" now
+		-- Body Toughness / Fist Strength: the old "Movement/Jump" / "Fist + Move/Jump" (saved settings, Auto Quest) is "MS/JF" now
 		if table.find(want, "MS/JF") and (SPTS.subTrain == SPTS.MOVE_SUB or SPTS.subTrain == SPTS.FIST_MOVE) then SPTS.subTrain = "MS/JF" end
 		table.clear(subOpts)
 		for _, o in ipairs(SPTS.usable(want, SPTS.subTrain)) do subOpts[#subOpts + 1] = o end
 		local pickOpt = table.find(subOpts, SPTS.subTrain) and SPTS.subTrain or subOpts[1]
 		-- Main Train Fist (picked by you OR by Auto Quest) -> Sub Train becomes Movement/Jump by itself
 		-- (not while a saved configuration is loading: then your saved Sub Train is kept)
-		if main == "Fist" and not Config.applying then pickOpt = SPTS.MOVE_SUB end
-		if main == "Fist" and (pickOpt == "Fist Strength" or pickOpt == "Dumbbells") then pickOpt = SPTS.MOVE_SUB end
+		-- (MS/JF where the list has it - Fist Strength; the Dumbbells list still says Movement/Jump)
+		local moveOpt = table.find(subOpts, "MS/JF") and "MS/JF" or SPTS.MOVE_SUB
+		if main == "Fist" and not Config.applying then pickOpt = moveOpt end
+		if main == "Fist" and (pickOpt == "Fist Strength" or pickOpt == "Dumbbells") then pickOpt = moveOpt end
 		SPTS.subTrain = pickOpt
 		SPTS.wakeEquip = true
 		if subEntry._refresh then subEntry._refresh(pickOpt) end
