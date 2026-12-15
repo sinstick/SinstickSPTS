@@ -4588,16 +4588,20 @@ do
 			local d = weightEntry._desc
 			if d and d.Parent then
 				local best = SPTS.bestWeightIdx and SPTS.bestWeightIdx() or 0
-				local sel = SPTS.dumbWeight and ("Weight " .. ROM[SPTS.dumbWeight]) or "Auto"
-				local t
-				if best < 1 then
-					t = ("Selected: %s. Training: no dumbbell yet (Weight I needs %s Fist)"):format(sel, SPTS.fmt(SPTS.FIST_WEIGHTS[1]))
-				else
-					local n = SPTS.dumbWeight and math.min(SPTS.dumbWeight, best) or best
+				-- a weight's name in its glow colour
+				local function glowName(n)
 					local c = SPTS.weightGlow and SPTS.weightGlow(n)
 					local name = "Weight " .. ROM[n]
 					if c then name = ('<font color="rgb(%d,%d,%d)">%s</font>'):format(math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255), name) end
-					t = ("Selected: %s. Training: %s"):format(sel, name)
+					return name
+				end
+				local t
+				if SPTS.dumbWeight then
+					t = "Selected: " .. glowName(SPTS.dumbWeight)   -- (a picked weight: just that)
+				elseif best < 1 then
+					t = ("Selected: Auto. Training: no dumbbell yet (Weight I needs %s Fist)"):format(SPTS.fmt(SPTS.FIST_WEIGHTS[1]))
+				else
+					t = "Selected: Auto. Training: " .. glowName(best)
 				end
 				if d.Text ~= t then d.Text = t end
 			end
