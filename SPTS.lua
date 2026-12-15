@@ -1,4 +1,4 @@
---// (1.44 TEST - NOT on main yet) =====================================================================================================
+--// (1.45 TEST - NOT on main yet) =====================================================================================================
 --// WORST Hub (Super Power Training Simulator)
 --//   * Home     : welcome line, PLAYER STATUS card (your 5 SPTS stats), 4 right-hand status cards, Discord card (Ping / FPS / Executor)
 --//   * Main     : Train (Main / Sub Train, BT Chain, Death Grind, Auto Train ...), Quest (Auto Quest, Auto Claim), Teleport
@@ -993,8 +993,27 @@ new("UIGradient", {
 end
 icon(window, "logo", "", 56, 52, 60) -- only shows if an image id is set
 
-local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(255,150,40)">Sinstick v1.44 TEST</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
+local TITLE_HEAD = 'SINSTICK •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22">'
+local TITLE_VER = "Sinstick v1.45"
+local titleLabel = label(window, TITLE_HEAD .. '<font color="rgb(255,200,230)">' .. TITLE_VER .. '</font></font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
 titleLabel.Size = UDim2.fromOffset(1150, 41)   -- wider so the version tag fits
+-- (v1.45) the version text: a light (pastel) rainbow moving along it, every letter its own colour (~30 times a second)
+do
+	local acc = 0
+	connect(game:GetService("RunService").Heartbeat, function(dt)
+		acc = acc + dt
+		if acc < 1 / 30 or not window.Visible then return end
+		acc = 0
+		local t, parts = os.clock(), { TITLE_HEAD }
+		for i = 1, #TITLE_VER do
+			local c = Color3.fromHSV((t * 0.25 - i * 0.05) % 1, 0.42, 1)
+			parts[#parts + 1] = string.format('<font color="rgb(%d,%d,%d)">%s</font>',
+				math.floor(c.R * 255 + 0.5), math.floor(c.G * 255 + 0.5), math.floor(c.B * 255 + 0.5), TITLE_VER:sub(i, i))
+		end
+		parts[#parts + 1] = "</font>"
+		titleLabel.Text = table.concat(parts)
+	end)
+end
 SPTS.subtitle = label(window, SPECIAL_IDS[player.UserId] and "Special" or "Ultimate", 108, 72, 19, C.sub, Enum.Font.Gotham)   -- (Special users see "Special"; Hunt key users see the time left)
 
 local minLabel = label(window, "—", 1347, 37, 20, C.text, Enum.Font.GothamBold, Enum.TextXAlignment.Center)
