@@ -7681,6 +7681,13 @@ do
 			end)
 		end
 		local at = RESET.at[kind]
+		-- ONE shared text (ScreenGui.QuestResetTxt) shows the timer of the quest page that is open. Daily and Weekly reset at the
+		-- same moment (checked in-game: Daily 22h 56m / Weekly 0d 22h 55m), so the Daily reset is the Weekly one minus whole days:
+		-- with only the Weekly timer seen, the next Daily reset comes from it.
+		if not at and kind == "Daily" and RESET.at.Weekly then
+			at = RESET.at.Weekly
+			while at - 86400 > now do at = at - 86400 end   -- (whole days off: the next Daily reset)
+		end
 		if not at then return nil end
 		local period = kind == "Weekly" and 7 * 86400 or 86400
 		while at <= now do at = at + period end
