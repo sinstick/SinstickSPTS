@@ -4581,7 +4581,7 @@ do
 			SPTS.wakeEquip = true
 		end,
 	}
-	-- the Weight row's text: "Selected: Auto. Training: Weight V" (the weight really lifted, in its colour)
+	-- the Weight row's text: "Selected: Auto, Training: Weight V" (the weight really lifted, in its colour)
 	task.spawn(function()
 		local ROM = { "I", "II", "III", "IV", "V", "VI", "VII" }
 		while alive do
@@ -4599,9 +4599,9 @@ do
 				if SPTS.dumbWeight then
 					t = "Selected: " .. glowName(SPTS.dumbWeight)   -- (a picked weight: just that)
 				elseif best < 1 then
-					t = ("Selected: Auto. Training: no dumbbell yet (Weight I needs %s Fist)"):format(SPTS.fmt(SPTS.FIST_WEIGHTS[1]))
+					t = ("Selected: Auto, Training: no dumbbell yet (Weight I needs %s Fist)"):format(SPTS.fmt(SPTS.FIST_WEIGHTS[1]))
 				else
-					t = "Selected: Auto. Training: " .. glowName(best)
+					t = "Selected: Auto, Training: " .. glowName(best)
 				end
 				if d.Text ~= t then d.Text = t end
 			end
