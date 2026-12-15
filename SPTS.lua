@@ -12244,6 +12244,9 @@ local function buildDropdown(row, entry)
 		end
 		local s0 = tostring(text)
 		pre.Text = (prefix:gsub("%s+$", ""))
+		-- right after a "(" (Rock, Crystal: no number) no gap either - the bracket has its own room, like the ")"
+		local gapL = holder:FindFirstChild("GapL")
+		if gapL then gapL.Size = UDim2.fromOffset(pre.Text:sub(-1) == "(" and 0 or 3, 1) end
 		post.Text = (s0:sub(#prefix + 1):gsub("^%s+", ""))
 		holder.ZIndex, pre.ZIndex, ic.ZIndex, post.ZIndex = lab.ZIndex, lab.ZIndex, lab.ZIndex, lab.ZIndex
 		ic.Image = img
