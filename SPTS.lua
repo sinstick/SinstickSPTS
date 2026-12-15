@@ -8454,6 +8454,13 @@ do
 	-- minimums, Hidden's TP minimums). Only the damage tests (Too Tough, Hidden's 10% punch) still decide.
 	-- Set to true to bring the limit back.
 	local TP_LIMIT = false
+	-- NO LIMITS (Sinstick): the other safety limits on the NPC page are OFF too -
+	--   * the Bully requirement (100M Body Toughness + 50M Fist before hunting anything)
+	--   * Too Tough (Strongest's damage test that skipped an NPC until your Fist grew) - and its Reset Fear button
+	--   * ALL stopping at the first NPC that beat you
+	--   * the low-HP pause (under 40% HP it didn't go back to an NPC)
+	-- Set to false to bring them all back.
+	local NO_LIMITS = true
 	-- why this NPC can't be hunted under the map right now (text), or nil
 	function UM.blocked(name)
 		local need, tp = UM.need(name), myTP()
@@ -8572,6 +8579,7 @@ do
 
 	local function canHunt()
 		local bt, fs = sptsStat("BT"), sptsStat("FS")
+		if NO_LIMITS then return true, bt, fs end   -- (no Bully requirement)
 		return (bt and fs and bt >= NEED_BT and fs >= NEED_FS) and true or false, bt, fs
 	end
 	SPTS.canHuntBully = canHunt
@@ -8598,6 +8606,7 @@ do
 	local tested = {}   -- name -> true: passed the damage test this session (no need to test again)
 	-- true while the NPC is marked Too Tough and your Fist hasn't reached its needed Fist yet
 	local function tooTough(name)
+		if NO_LIMITS then return false end   -- (no Too Tough)
 		if UM.name(name) then return false end
 		local t = tough[name]
 		if not t then return false end
@@ -8696,7 +8705,7 @@ do
 					if t.needs and not canHunt() then break end            -- (Bully's requirement not met: nothing after it either)
 					if impossible(n) then break end                        -- the game says IMPOSSIBLE: stop here (re-checked all the time)
 					local r = results[n]
-					if r and r.status == "no" then
+					if r and r.status == "no" and not NO_LIMITS then   -- (NO_LIMITS: ALL doesn't stop at a loss)
 						if allowedInAll(n) then list[#list + 1] = t end   -- strong enough to try again?
 						break
 					end
@@ -9052,7 +9061,7 @@ do
 						local c0 = player.Character
 						local h0 = c0 and c0:FindFirstChildOfClass("Humanoid")
 						local r0 = c0 and c0:FindFirstChild("HumanoidRootPart")
-						if h0 and r0 and h0.Health > 0 and h0.MaxHealth > 0 and h0.Health / h0.MaxHealth < HUNT_MIN_HP
+						if not NO_LIMITS and h0 and r0 and h0.Health > 0 and h0.MaxHealth > 0 and h0.Health / h0.MaxHealth < HUNT_MIN_HP
 							and (r0.Position - target.cf.Position).Magnitude > AREA_LEASH then
 							SPTS.huntActive = false
 							cache = nil
@@ -9149,7 +9158,7 @@ do
 						-- (down to 70 %), after 5 s 50 %. If not -> "Too Tough": saved with the Fist that should pass (damage grows
 						-- with Fist: 2x Fist = 2x damage), and Strongest goes to the next one until your Fist gets there.
 						-- (it only starts once the punches are known to land: the pull worked, or the NPCs are punched where they are)
-						if mode == "Strongest" and not UM.on() and not tested[target.name] and (pullChecked or not pulling()) then
+						if not NO_LIMITS and mode == "Strongest" and not UM.on() and not tested[target.name] and (pullChecked or not pulling()) then
 							if not test and pulled > 0 then
 								test = { name = target.name, t0 = os.clock(), start = {}, passed3 = false }
 								for _, b in ipairs(cache or {}) do
@@ -9925,22 +9934,6 @@ do
 		callback = function(v) SPTS.respawnWait = math.max(tonumber(v) or RESPAWN, 10) end,
 	}
 	local killInfo = { type = "info", name = "Kill Details", icon = "📊", noSave = true, desc = "No kills yet this session." }
-	-- BUTTON "Reset Fear": forgets every "too tough" mark so Hunt goes back to them now
-	local fearRow = {
-		type = "button", name = "Reset Fear", icon = "😨", btnText = "Reset", noSave = true,
-		desc = "Forgets the NPCs marked \"Too Tough\" (damage test), so Hunt goes back to them now.",
-		run = function()
-			local n = 0
-			for name, r in pairs(results) do
-				if type(r) == "table" and r.status == "no" then results[name] = nil n = n + 1 end
-			end
-			for name in pairs(tough) do tough[name] = nil n = n + 1 end
-			saveResults()
-			saveTough()
-			SPTS.log("hunt", ("Reset Fear: forgot %d NPC%s you died at / couldn't hurt - Hunt goes back to them now."):format(n, n == 1 and "" or "s"))
-			return true
-		end,
-	}
 	-- TOGGLE "Spam Sphere": sends the Sphere Punch again and again (every cooldown) toward where you face, with or without an NPC
 	local spamRun = false
 	local function startSpam()
@@ -10368,7 +10361,7 @@ do
 		{ name = "NPC", entries = (function()
 			local list = { targetRow, entry, pullRow }
 			if SPTS.UM_OK then list[#list + 1] = dontDieRow end   -- Hidden: every Special account sees it (Sinstick)
-			for _, e in ipairs({ respawnRow, fearRow, spamRow, killInfo, allInfo }) do list[#list + 1] = e end
+			for _, e in ipairs({ respawnRow, spamRow, killInfo, allInfo }) do list[#list + 1] = e end   -- (Reset Fear removed: no limits)
 			return list
 		end)() },
 	} }
