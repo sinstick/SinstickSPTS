@@ -9151,12 +9151,9 @@ do
 					if hrp and hum and hum.Health > 0 then
 						-- stay at the target's area
 						if (hrp.Position - target.cf.Position).Magnitude > AREA_LEASH and not SPTS.tpBlocked() then
-							-- a random spot from HUNT_SPOTS, land 5-9 studs behind it, then WALK onto it (no punches until there)
+							-- a random spot from HUNT_SPOTS, straight onto it (no more landing behind it and walking the last bit)
 							if target.spots then target.cf = target.spots[math.random(1, #target.spots)] end
 							local spot = target.cf
-							local back = Vector3.new(-spot.LookVector.X, 0, -spot.LookVector.Z)
-							if back.Magnitude < 0.01 then back = Vector3.new(0, 0, 1) end
-							local start = spot.Position + back.Unit * (5 + math.random() * 4)
 							-- EVERY TELEPORT IS COVERED, THE FIGHT IS SHOWN: the screen goes black, (under Auto Train you take off first - the
 							-- Meditate / BT chain come off so you can jump), you move to the target, the screen comes back and you fight in
 							-- the air. When it is over the screen goes black again and Auto Train takes you back to its spot.
@@ -9178,16 +9175,12 @@ do
 								if not (hrp and hum and hum.Health > 0) or SPTS.tpBlocked() then SPTS.flyHoldUntil = 0 task.wait(0.2) continue end
 							end
 							hrp.AssemblyLinearVelocity = Vector3.zero
-							local quickGo = quickOn()
-							if quickGo then   -- QUICK KILL: straight onto the CFrame, no walking
-								SPTS.moveTo("Hunt to target", hrp, spot, false)
-							else
-								SPTS.moveTo("Hunt to target", hrp, CFrame.lookAt(start, Vector3.new(spot.Position.X, start.Y, spot.Position.Z)), false)
-								hum:MoveTo(spot.Position)
-							end
+							-- straight onto the target's spot, every time (Sinstick: no more teleporting a few studs away and WALKING the
+							-- last bit - that was the original "look like a player" arrival; Quick Kill already went straight)
+							SPTS.moveTo("Hunt to target", hrp, spot, false)
 							SPTS.flyHoldUntil = 0
 							SPTS.coverOff()   -- (arrived: the fight is shown)
-							SPTS.huntWalkUntil = quickGo and 0 or (os.clock() + 3)   -- (max 3 s of walking, then it fights anyway)
+							SPTS.huntWalkUntil = 0   -- (no walking: the fight starts right away)
 							cache, hits, lastHp, arrivedAt = nil, {}, nil, os.clock()
 							newVisit()
 						end
