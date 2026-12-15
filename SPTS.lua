@@ -1810,7 +1810,11 @@ do
 	local FRAME_W, FRAME_H, FPS = 320, 194, 30
 	local getAsset = getcustomasset or getsynasset
 
+	-- OFF (Sinstick, v1.44): no background image any more - the window stays a plain solid panel. All the code below is kept
+	-- (the flipbook animation too): set SHOW_BG_IMAGE to true to bring it back. (The floating ash is separate and stays.)
+	local SHOW_BG_IMAGE = false
 	task.spawn(function()
+		if not SHOW_BG_IMAGE then return end
 		if not (hasFiles and getAsset and typeof(isfile) == "function") then return end
 		pcall(function()
 			if typeof(isfolder) == "function" and typeof(makefolder) == "function" and not isfolder(STORE_DIR) then makefolder(STORE_DIR) end
