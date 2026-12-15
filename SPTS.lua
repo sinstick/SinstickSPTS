@@ -4572,7 +4572,8 @@ do
 			local n = (k == 1) and (SPTS.bestWeightIdx and SPTS.bestWeightIdx() or 0) or (k - 1)
 			if n < 1 then return nil end
 			local icons = SPTS.tpIcons or {}
-			return icons["w" .. n] or GAME_ICONS.dumbbell, opt, 4, 2.1   -- (the pictures are about twice as wide as tall)
+			-- (the pictures are about twice as wide as tall; they GROW with the weight: I the smallest, VII the biggest)
+			return icons["w" .. n] or GAME_ICONS.dumbbell, opt, math.floor(-4 + (n - 1) * 1.7 + 0.5), 2.1
 		end,
 		callback = function(opt)
 			local k = table.find(WEIGHT_OPTS, opt)
