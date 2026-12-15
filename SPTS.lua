@@ -143,10 +143,10 @@ SPTS.SUB_BY_MAIN = {
 }
 -- SPECIAL: these user ids see the [Main] tab as [Special]: everything is the same, only the Main / Sub Train lists change.
 SPTS.SPECIAL = SPECIAL_IDS[player.UserId] == true   -- (the list is at the very top of the script)
-SPTS.SPECIAL_MODES = { "Fist Strength", "Fist Weight", "Body Toughness", "Body Chains", "Movement Speed", "Jump Power", "Psychic" }
+SPTS.SPECIAL_MODES = { "Fist Strength", "Dumbbells", "Body Toughness", "Body Chains", "Movement Speed", "Jump Power", "Psychic" }
 -- [Special] Main Train -> the training it really is (its spots / stat)
 SPTS.SPECIAL_MAIN = {
-	["Fist Strength"] = "Fist", ["Fist Weight"] = "Fist", Fist = "Fist",
+	["Fist Strength"] = "Fist", ["Dumbbells"] = "Fist", Fist = "Fist",
 	["Body Toughness"] = "Body Toughness", ["Body Chains"] = "Body Toughness",
 	Psychic = "Psychic", ["Movement Speed"] = "Movement Speed", ["Jump Power"] = "Jump Power",
 }
@@ -154,16 +154,16 @@ SPTS.SPECIAL_MAIN = {
 SPTS.SPECIAL_SUB = {
 	["Fist Strength"] = { "Fist Strength", "Movement/Jump", "None" },   -- (Fist Strength grey: it's already the Main Train)
 	-- the dumbbell works anywhere, so with Fist Weight the Fist spot is used (no teleport) - one tool at a time, never two
-	["Fist Weight"] = { "Body Toughness", "Movement/Jump", "None" },   -- (Body Toughness = you go to the BT area WITH the dumbbell in hand; no Body Chains / Psychic)
-	["Body Toughness"] = { "Fist Strength", "Fist Weight", "Movement/Jump", "Psychic" },
+	["Dumbbells"] = { "Body Toughness", "Movement/Jump", "None" },   -- (Body Toughness = you go to the BT area WITH the dumbbell in hand; no Body Chains / Psychic)
+	["Body Toughness"] = { "Fist Strength", "Dumbbells", "Movement/Jump", "Psychic" },
 	["Body Chains"] = { "None" },   -- (the chain is held on its own)
 	-- Psychic: NO Sub Train (Sinstick, v1.44 - the old "Body Toughness" one, meditating in the BT area under 1M PP, is gone)
 }
 -- EVERYONE ELSE uses the same Main Train list: the chain is only a Main Train (Body Chains has no Sub Train), Psychic has no Sub Train.
 SPTS.NORMAL_SUB = {
 	["Fist Strength"] = { "Fist Strength", "Movement/Jump", "None" },
-	["Fist Weight"] = { "Body Toughness", "Movement/Jump", "None" },
-	["Body Toughness"] = { "Fist Strength", "Fist Weight", "Movement/Jump", "Psychic" },
+	["Dumbbells"] = { "Body Toughness", "Movement/Jump", "None" },
+	["Body Toughness"] = { "Fist Strength", "Dumbbells", "Movement/Jump", "Psychic" },
 }
 -- (Psychic has no Sub Train any more: SUB_FOR.Psychic stays unset)
 -- the Sub Train list of the Main Train shown now (nil = no Sub Train)
@@ -176,13 +176,13 @@ local function hasTool(name)
 	return (bp and bp:FindFirstChild(name)) ~= nil or (c and c:FindFirstChild(name)) ~= nil
 end
 function SPTS.canUse(what)
-	local key = (what == "Fist Weight") and "FS" or "BT"
+	local key = (what == "Dumbbells") and "FS" or "BT"
 	local have
 	for _, st in ipairs(SPTS.STATS) do
 		if st.key == key then local ok, v = pcall(SPTS.read, st) have = ok and v or nil end
 	end
 	if have == nil then return nil end
-	if what == "Fist Weight" then return hasTool("Fist Training2") and have >= SPTS.FIST_WEIGHTS[1] end
+	if what == "Dumbbells" then return hasTool("Fist Training2") and have >= SPTS.FIST_WEIGHTS[1] end
 	return hasTool("BTWeight") and have >= 25e12
 end
 SPTS.hasTool = hasTool   -- (true when that tool is in your backpack or hand)
@@ -198,7 +198,7 @@ end
 function SPTS.usable(list, keep)
 	local out = {}
 	for _, o in ipairs(list) do
-		local gate = (o == "Fist Weight" and "Fist Weight") or (o == "Body Chains" and "Body Chains") or nil
+		local gate = (o == "Dumbbells" and "Dumbbells") or (o == "Body Chains" and "Body Chains") or nil
 		-- (Psychic's "Body Toughness" Sub Train: only under 1M Psychic Power)
 		local psyBT = list == SPTS.SPECIAL_SUB.Psychic and o == "Body Toughness"
 		if psyBT then
@@ -208,7 +208,7 @@ function SPTS.usable(list, keep)
 	return out
 end
 SPTS.mainShown = "Movement Speed"   -- what the Main Train dropdown shows ([Special] names; the same as mainTrain for everyone else)
-SPTS.fistWeight = false   -- [Special] Main Train "Fist Weight": the dumbbell instead of the Fist tool
+SPTS.fistWeight = false   -- [Special] Main Train "Dumbbells": the dumbbell instead of the Fist tool
 SPTS.bodyChains = false   -- [Special] Main Train "Body Chains": always the best chain you can equip
 -- FIST WEIGHT (the dumbbell, tool "Fist Training2", slot 6): FS needed for Weight I..VII. The hub lifts the highest one you can.
 SPTS.FIST_WEIGHTS = { 250e12, 30e15, 3e18, 300e18, 35e21, 3.5e24, 400e24 }   -- (VII = 400Sp: the game's FS_Weight data)
@@ -216,7 +216,7 @@ SPTS.ROMAN = { "I", "II", "III", "IV", "V", "VI", "VII" }
 -- [Special]: works out the real training from the Main + Sub Train (Psychic's Sub Train "Body Toughness" meditates in the BT area)
 function SPTS.applySpecial()
 	local shown, sub = SPTS.mainShown, SPTS.subTrain
-	SPTS.fistWeight = shown == "Fist Weight"
+	SPTS.fistWeight = shown == "Dumbbells"
 	SPTS.bodyChains = shown == "Body Chains"
 	if false and shown == "Psychic" and sub == "Body Toughness" then   -- (Psychic has no Sub Train any more)
 		-- Psychic + Body Toughness (under 1M PP): you meditate IN the BT area - so it trains like Body Toughness
@@ -226,7 +226,7 @@ function SPTS.applySpecial()
 		SPTS.mainTrain = SPTS.SPECIAL_MAIN[shown] or "Movement Speed"
 	end
 	-- Fist Weight + Sub Train Body Toughness: the hub moves you to the BT area (Death Grind / Rest Time too) with the dumbbell in hand
-	if shown == "Fist Weight" and sub == "Body Toughness" then SPTS.mainTrain = "Body Toughness" end
+	if shown == "Dumbbells" and sub == "Body Toughness" then SPTS.mainTrain = "Body Toughness" end
 end
 -- LOGS: SPTS.log(kind, text) adds a line to the Logs tab (newest first). kind picks the icon:
 --   stage, weight, death, quest, talk, buy, retreat, info
@@ -417,9 +417,9 @@ SPTS.chain = 1   -- which chain (the "BT Chain" dropdown); it is only used while
 SPTS.CHAIN_MIN = 25e12
 -- true while a chain is used: Main Train Body Toughness + Sub Train "Chain" + enough BT for the chain's first area
 -- (Death Grind ON: its recommended, OFF: 3x it; never under CHAIN_MIN). Under that, BT is trained normally without the chain.
--- the name of what you train, for status lines ("Fist Weight" instead of "Fist", "Body Chains" with a chain)
+-- the name of what you train, for status lines ("Dumbbells" instead of "Fist", "Body Chains" with a chain)
 function SPTS.modeName(mode)
-	if mode == "Fist" and SPTS.fistWeight then return "Fist Weight" end
+	if mode == "Fist" and SPTS.fistWeight then return "Dumbbells" end
 	if mode == "Body Toughness" and SPTS.chainActive and SPTS.chainActive(mode) then return "Body Chains (Chain " .. tostring(SPTS.chain) .. ")" end
 	return mode
 end
@@ -4499,7 +4499,7 @@ do
 		-- Main Train Fist (picked by you OR by Auto Quest) -> Sub Train becomes Movement/Jump by itself
 		-- (not while a saved configuration is loading: then your saved Sub Train is kept)
 		if main == "Fist" and not Config.applying then pickOpt = SPTS.MOVE_SUB end
-		if main == "Fist" and (pickOpt == "Fist Strength" or pickOpt == "Fist Weight") then pickOpt = SPTS.MOVE_SUB end
+		if main == "Fist" and (pickOpt == "Fist Strength" or pickOpt == "Dumbbells") then pickOpt = SPTS.MOVE_SUB end
 		SPTS.subTrain = pickOpt
 		SPTS.wakeEquip = true
 		if subEntry._refresh then subEntry._refresh(pickOpt) end
@@ -4645,7 +4645,7 @@ do
 				if opt == "Fist" then opt = "Fist Strength" end   -- (an old saved "Fist")
 				SPTS.mainShown = SPTS.SPECIAL_MAIN[opt] and opt or "Movement Speed"
 				SPTS.mainTrain = SPTS.SPECIAL_MAIN[SPTS.mainShown]   -- (the Sub Train can still change it, see applySpecial)
-				SPTS.fistWeight = SPTS.mainShown == "Fist Weight"
+				SPTS.fistWeight = SPTS.mainShown == "Dumbbells"
 				SPTS.chainSent = nil
 				SPTS.spotCap["Body Toughness"] = nil
 				SPTS.wakeEquip = true
@@ -5676,7 +5676,7 @@ do
 			-- (If a press ever takes the tool off instead, the next check sees an empty hand and presses again.)
 			-- with a Sub Train (Main = Body Toughness / Fist) the Sub Train picks the tool
 			local SUB_KEY = { ["Fist Strength"] = Enum.KeyCode.One, ["Fist + Move/Jump"] = Enum.KeyCode.One, Psychic = Enum.KeyCode.Three,
-				["Fist Weight"] = Enum.KeyCode.One,
+				["Dumbbells"] = Enum.KeyCode.One,
 				["Body Toughness"] = Enum.KeyCode.Three }   -- (Psychic main + Body Toughness sub: meditating in the BT area)   -- (Fist Weight with no dumbbell yet = the normal Fist)
 			local function keyFor(mode)
 				if SPTS.belowMin == mode then
@@ -5711,7 +5711,7 @@ do
 				if SPTS.belowMin == mode then return nil end
 				local n = bestDumbbell()
 				if n == 0 then return nil end
-				if not (SPTS.fistWeight or SPTS.subTrain == "Fist Weight") then return nil end
+				if not (SPTS.fistWeight or SPTS.subTrain == "Dumbbells") then return nil end
 				if mode == "Fist" then return SPTS.fistWeight and { weight = n } or nil end
 				if mode == "Body Toughness" then
 					if SPTS.bodyChains and SPTS.chainActive(mode) then return nil end   -- (the chain is held on its own, see holdTool)
@@ -6363,7 +6363,7 @@ do
 				return "Body Chains", "None"
 			end
 			if hasDumbbell then
-				return "Body Toughness", "Fist Weight"
+				return "Body Toughness", "Dumbbells"
 			end
 		end
 		local U = {}
@@ -6386,7 +6386,7 @@ do
 			main = "Fist"             -- Fist quest (the Fist crystal is better for it), or speed / jump without a BT quest
 		end
 		-- [Special] a Fist quest with the dumbbell: Main Train Fist Weight (the dumbbell works anywhere - no teleport to the Fist spot)
-		if main == "Fist" and SPTS.canUse("Fist Weight") == true then main = "Fist Weight" end
+		if main == "Fist" and SPTS.canUse("Dumbbells") == true then main = "Dumbbells" end
 		return main, (main == "Body Toughness") and SPTS.FIST_MOVE or SPTS.MOVE_SUB
 	end
 	-- switches Hunt > Auto Kill Bully on / off (off only if Auto Quest switched it on)
@@ -7458,7 +7458,7 @@ do
 			pcall(function() Store.write(CALIB_FILE, game:GetService("HttpService"):JSONEncode(SPTS.calib)) end)
 		end
 	end
-	-- is the dumbbell REALLY in use? From your Fist gains (the closer match wins), else Main Train "Fist Weight"
+	-- is the dumbbell REALLY in use? From your Fist gains (the closer match wins), else Main Train "Dumbbells"
 	-- your EXACT Fist setup right now, from your gains: every dumbbell weight and every Fist area is a candidate, the closest
 	-- to the game's base wins. Returns true = a dumbbell, the weight number (or the area), the model gain - or nil
 	function EG.fsActual()
@@ -8214,7 +8214,7 @@ do
 						local usedChain = 0
 						if s2.key == "BT" and SPTS.chainActive("Body Toughness") then usedChain = SPTS.chain or 0 end
 						SPTS.statRate[s2.key] = { rate = r2, value = v2, mult = multOf(s2.key),
-							dumb = s2.key == "FS" and (SPTS.fistWeight == true or SPTS.subTrain == "Fist Weight"), chain = usedChain }
+							dumb = s2.key == "FS" and (SPTS.fistWeight == true or SPTS.subTrain == "Dumbbells"), chain = usedChain }
 					end
 					-- ESTIMATE CHECK: every 3 minutes of steady training, one Logs line: the real gain per minute next to what the estimate expects
 					SPTS.estChk = SPTS.estChk or {}
@@ -12928,6 +12928,7 @@ local function buildDropdown(row, entry)
 			return current
 		end,
 		set = function(v)
+			if v == "Fist Weight" then v = "Dumbbells" end   -- (renamed in v1.44: old saved settings still load)
 			if counter then
 				for k in pairs(counts) do counts[k] = nil end
 				for part in tostring(v):gmatch("[^|]+") do
