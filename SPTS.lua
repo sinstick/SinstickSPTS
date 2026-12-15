@@ -15526,6 +15526,55 @@ connect(UserInputService.InputEnded, function(input)
 		if not bMoved then task.spawn(restore) end
 	end
 end)
+------------------------------------------------------------------ AUTO-FIT (follows the game window's size)
+-- Roblox windowed <-> maximized: the hub keeps the SAME SHARE of the screen (the size you chose with the grip included)
+-- and the same spot (its centre stays at the same place on the screen, in %). While minimized the saved size follows too.
+do
+	local function fitOf(vp) return math.min(vp.X / WINDOW_W, vp.Y / WINDOW_H) end
+	local lastVp = viewport()
+	local function remap(pos, scale, k, from, to)
+		local cx = (pos.X + WINDOW_W * scale / 2) / from.X
+		local cy = (pos.Y + WINDOW_H * scale / 2) / from.Y
+		local ns = math.clamp(scale * k, MIN_SCALE, MAX_SCALE)
+		return Vector2.new(cx * to.X - WINDOW_W * ns / 2, cy * to.Y - WINDOW_H * ns / 2), ns
+	end
+	local function follow()
+		local vp = viewport()
+		if vp.X < 200 or vp.Y < 150 then return end            -- (Roblox minimized to the taskbar: not a real size)
+		if (vp - lastVp).Magnitude < 1 then return end
+		if mode or animating then return end                    -- (mid drag / resize / animation: catch up afterwards)
+		local k = fitOf(vp) / fitOf(lastVp)
+		local onPhone = SPTS.onPhone and SPTS.onPhone()
+		if minimized and savedPos and savedScale then
+			savedPos, savedScale = remap(savedPos, savedScale, k, lastVp, vp)
+		end
+		if not minimized or not onPhone then                    -- (PC minimize keeps the real size on the hidden window)
+			local p, ns = remap(Vector2.new(window.Position.X.Offset, window.Position.Y.Offset), uiScale.Scale, k, lastVp, vp)
+			uiScale.Scale = ns
+			local x, y = clampPosition(p.X, p.Y)
+			window.Position = UDim2.fromOffset(x, y)
+		end
+		if bubblePos then                                       -- (the minimized circle stays on the screen too)
+			local bx, by = clampBubble(bubblePos.X * vp.X / lastVp.X, bubblePos.Y * vp.Y / lastVp.Y)
+			bubblePos = Vector2.new(bx, by)
+			if bubble.Visible then bubble.Position = UDim2.fromOffset(bx, by) end
+		end
+		lastVp = vp
+	end
+	local function hook()
+		local cam = workspace.CurrentCamera
+		if cam then connect(cam:GetPropertyChangedSignal("ViewportSize"), follow) end
+	end
+	hook()
+	connect(workspace:GetPropertyChangedSignal("CurrentCamera"), function() hook() follow() end)
+	task.spawn(function()   -- (a slow check as well: catches up after a drag, or a missed resize)
+		while alive do
+			task.wait(1)
+			pcall(follow)
+		end
+	end)
+end
+
 end   -- (Drag + Resize + Mini Ui bubble)
 
 ------------------------------------------------------------------ ACTIVE LIST (top bar, left of the minimize button)
