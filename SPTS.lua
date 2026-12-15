@@ -1942,8 +1942,19 @@ local HOP = (function()
 	local function queueSelf()
 		local q = queue_on_teleport or queueonteleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
 		if typeof(q) ~= "function" then return false end
-		if env.WORSTQueuedFor == game.JobId then return true end   -- (queued once per server, even if you execute again)
-		env.WORSTQueuedFor = game.JobId
+		-- (queued once per server, even if you execute again) - but only for THIS version: if another version of the hub
+		-- (main / test) was queued in this server first, that one would load after the hop instead (or both would)
+		if env.WORSTQueuedFor == game.JobId then
+			if env.WORSTQueuedURL == SCRIPT_URL then return true end
+			local clear = clear_teleport_queue or clearteleportqueue or (syn and syn.clear_teleport_queue)
+			if typeof(clear) == "function" and pcall(clear) then
+				warn("[WORST Hub] Another hub version was queued in this server - replaced with this one")
+			else
+				warn("[WORST Hub] Another hub version is already queued in this server - after a hop THAT one loads. Rejoin to switch versions.")
+				return true
+			end
+		end
+		env.WORSTQueuedFor, env.WORSTQueuedURL = game.JobId, SCRIPT_URL
 		pcall(q, ([[
 if game.PlaceId ~= %d then return end
 if not game:IsLoaded() then game.Loaded:Wait() end
