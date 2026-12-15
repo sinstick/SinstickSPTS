@@ -1938,6 +1938,7 @@ local HOP = (function()
 	-- AUTO EXECUTE: the hub is queued to run again after a teleport (server hop, auto rejoin...), loaded from SCRIPT_URL
 	-- (so it is always the newest version). Turning the toggle off writes autoexec.txt = 0 and the queued code then does nothing.
 	local SCRIPT_URL = "https://raw.githubusercontent.com/sinstick/SinstickSPTS/refs/heads/test-1.43/SPTS.lua"   -- (TEST branch: back to main when merged)
+	SPTS.SCRIPT_URL = SCRIPT_URL   -- (also used by Settings > Ui > Refresh/Reload Script)
 	local autoExec = true
 	local function queueSelf()
 		local q = queue_on_teleport or queueonteleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
@@ -2304,6 +2305,27 @@ end)()
 local TAB_SCRIPTS = {
 	Home = {},
 	Settings = { pages = { { name = "Ui", entries = {
+		{
+			-- BUTTON "Refresh/Reload Script": loads the newest copy of this same version (main or test) from GitHub right now.
+			-- Your settings are saved first; the new copy closes this one by itself and loads them back.
+			-- If the download or the code fails, this copy keeps running (the button shows Failed).
+			type = "button", name = "Refresh/Reload Script", icon = "🔄", btnText = "Reload", noSave = true,
+			desc = "Loads the newest version of this script from GitHub right now. Your settings stay.",
+			run = function()
+				local url = SPTS.SCRIPT_URL
+				if not url then error("no script link") end
+				local ok, src = pcall(function() return game:HttpGet(url .. "?t=" .. os.time()) end)
+				if not (ok and type(src) == "string" and #src > 1000) then error("couldn't download the script: " .. tostring(src)) end
+				local fn, err = loadstring(src)
+				if not fn then error("the downloaded script has an error: " .. tostring(err)) end
+				pcall(Config.save, true)
+				task.delay(0.3, function()   -- (lets the button show Done first; the new copy then replaces this one)
+					local ran, why = pcall(fn)
+					if not ran then warn("[WORST Hub] Reload failed: " .. tostring(why)) end
+				end)
+				return true
+			end,
+		},
 		{
 			-- TOGGLE "Animated Background": floating ash and the animated image behind the UI.
 			type = "toggle", name = "Animated Background", icon = "🎨", default = true,
