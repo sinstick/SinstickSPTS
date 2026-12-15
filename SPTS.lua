@@ -7630,31 +7630,58 @@ do
 				end
 			end
 		end
-		-- the panel's "Reset in : 22h 56m" / "0d 22h 55m": a quest that would finish after the reset doesn't pay
-		local resetIn
-		pcall(function()
-			local pg = player:FindFirstChild("PlayerGui")
-			local sg = pg and pg:FindFirstChild("ScreenGui")
-			local f = sg and sg:FindFirstChild(kind .. "QuestFrame")   -- (DailyQuestFrame / WeeklyQuestFrame)
-			for _, o in ipairs({ f }) do
-				for _, l in ipairs(o and o:GetDescendants() or {}) do
+		-- the reset timer ("Reset in : 22h 56m" / "0d 22h 55m"): a quest that would finish after the reset doesn't pay
+		local resetIn = SPTS.questResetIn(kind)
+		return out, nil, nil, resetIn, full
+	end
+	-- QUEST RESET TIMERS: the game's "Reset in : 22h 56m" (Daily) and "Reset in : 0d 22h 55m" (Weekly) texts. They are NOT inside the
+	-- quest panels, so the whole game screen is searched (every 15 s; the labels found are kept). Which one is which: a "daily" /
+	-- "weekly" in its path, else its format (Weekly shows days "0d", Daily doesn't). Each reset seen is remembered as a clock time,
+	-- so it still works while the text isn't shown; a reset that has passed moves on by 24 h / 7 days.
+	local RESET = { at = {}, labels = nil, scanAt = 0 }
+	local function parseReset(txt)
+		local rest = tostring(txt or ""):lower():match("reset in%s*:?%s*(.+)$")
+		if not rest then return nil end
+		local sec, found, days = 0, false, false
+		for n, u in rest:gmatch("([%d%.]+)%s*(%a*)") do
+			local v = tonumber(n)
+			if v then
+				local c = u:sub(1, 1)
+				if c == "d" then days = true end
+				sec = sec + v * ((c == "d" and 86400) or (c == "h" and 3600) or (c == "s" and 1) or 60)
+				found = true
+			end
+		end
+		return found and sec or nil, days
+	end
+	function SPTS.questResetIn(kind)
+		local now = os.time()
+		if not RESET.labels or now - RESET.scanAt >= 15 then
+			RESET.scanAt, RESET.labels = now, {}
+			pcall(function()
+				local pg = player:FindFirstChild("PlayerGui")
+				for _, l in ipairs(pg and pg:GetDescendants() or {}) do
 					if (l:IsA("TextLabel") or l:IsA("TextButton")) and l.Text:lower():find("reset in", 1, true) then
-						local txt = l.Text:lower():match("reset in%s*:?%s*(.+)$")
-						local sec, found = 0, false
-						for n, u in (txt or ""):gmatch("([%d%.]+)%s*(%a*)") do
-							local v = tonumber(n)
-							if v then
-								local c = u:sub(1, 1)
-								sec = sec + v * ((c == "d" and 86400) or (c == "h" and 3600) or (c == "s" and 1) or 60)
-								found = true
-							end
-						end
-						if found then resetIn = sec break end
+						RESET.labels[#RESET.labels + 1] = l
 					end
 				end
-			end
-		end)
-		return out, nil, nil, resetIn, full
+			end)
+		end
+		for _, l in ipairs(RESET.labels) do
+			pcall(function()
+				if not l.Parent then return end
+				local sec, days = parseReset(l.Text)
+				if not sec then return end
+				local path = l:GetFullName():lower()
+				local k = (path:find("weekly", 1, true) and "Weekly") or (path:find("daily", 1, true) and "Daily") or (days and "Weekly" or "Daily")
+				RESET.at[k] = now + sec
+			end)
+		end
+		local at = RESET.at[kind]
+		if not at then return nil end
+		local period = kind == "Weekly" and 7 * 86400 or 86400
+		while at <= now do at = at + period end
+		return at - now
 	end
 	-- VIP (bought for a week / month / 3 months): Daily and Weekly quest rewards are doubled.
 	-- Read from the game's own player data (ClientPlrData.Inventory.Vip = { HaveVip, TimeLeft }). Returns true / false, or nil = can't tell.
