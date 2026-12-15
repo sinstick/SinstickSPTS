@@ -1,4 +1,4 @@
---// (1.42(1)) =====================================================================================================
+--// (1.43 TEST - Psychic calculator fix; NOT on main yet) =====================================================================================================
 --// WORST Hub (Super Power Training Simulator)
 --//   * Home     : welcome line, PLAYER STATUS card (your 5 SPTS stats), 4 right-hand status cards, Discord card (Ping / FPS / Executor)
 --//   * Main     : Train (Main / Sub Train, BT Chain, Death Grind, Auto Train ...), Quest (Auto Quest, Auto Claim), Teleport
@@ -956,7 +956,7 @@ new("UIGradient", {
 end
 icon(window, "logo", "", 56, 52, 60) -- only shows if an image id is set
 
-local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(150,120,255)">Sinstick v1.42</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
+local titleLabel = label(window, 'WORST •<font color="rgb(170,170,170)">Super Power Training Sim</font>  <font size="22" color="rgb(255,150,40)">Sinstick v1.43 TEST</font>', 108, 39, 33, C.text, Enum.Font.GothamBold)
 titleLabel.Size = UDim2.fromOffset(1150, 41)   -- wider so the version tag fits
 SPTS.subtitle = label(window, SPECIAL_IDS[player.UserId] and "Special" or "Ultimate", 108, 72, 19, C.sub, Enum.Font.Gotham)   -- (Special users see "Special"; Hunt key users see the time left)
 
@@ -1937,7 +1937,7 @@ local HOP = (function()
 
 	-- AUTO EXECUTE: the hub is queued to run again after a teleport (server hop, auto rejoin...), loaded from SCRIPT_URL
 	-- (so it is always the newest version). Turning the toggle off writes autoexec.txt = 0 and the queued code then does nothing.
-	local SCRIPT_URL = "https://raw.githubusercontent.com/sinstick/SinstickSPTS/refs/heads/main/SPTS.lua"
+	local SCRIPT_URL = "https://raw.githubusercontent.com/sinstick/SinstickSPTS/refs/heads/test-1.43/SPTS.lua"   -- (TEST branch: back to main when merged)
 	local autoExec = true
 	local function queueSelf()
 		local q = queue_on_teleport or queueonteleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
@@ -7223,14 +7223,14 @@ do
 		-- not training anything right now: the bonus saved with the last real-gain match (this stat first)
 		for _, k2 in ipairs({ key, "FS", "BT", "PP" }) do
 			local sv = SPTS.calib and SPTS.calib[k2]
-			local gf = sv and sv.v == 3 and tonumber(sv.gf)   -- (3 = CALIB_V below)
+			local gf = sv and sv.v == 4 and tonumber(sv.gf)   -- (4 = CALIB_V below)
 			if gf and gf >= 1 then return gf, (gf - 1) * 100, "saved from the game" end
 		end
 		return nil
 	end
 	-- which chain you REALLY train with: the one whose gain matches what the game gives you right now (needs a BT gain in the
 	-- last 30 s), else the one the game said you put on, else the hub's own setting (Body Chains = the best one, else none)
-	local CALIB_V = 3   -- (saved real-gain matches made by an older formula are not used)
+	local CALIB_V = 4   -- (saved real-gain matches made by an older formula are not used)
 	-- your EXACT Body Toughness setup right now, from your gains: every chain (and no chain) in every area is a candidate and
 	-- the one whose gain is closest to the game's base wins (they are all at least x1.95 apart, so it can't mix them up).
 	-- Returns chain (0 = none), the area's step (1 = 100 BT area), the model gain for 1 multiplier - or nil (not training BT)
@@ -7322,6 +7322,23 @@ do
 	-- (area x multiplier x chain x gear / tick) says for your real stat right now. Every estimate is multiplied by it, so the
 	-- area you really stand in, your real chain and every bonus are all counted. Needs a gain of that stat in the last 30 s.
 	-- returns: correction, the record it came from ({ gain, dt, at = os.time() }), true when it is the saved one
+	-- your EXACT Psychic area right now, from your gains: every area (and flying x10 under 1M) is a candidate, the closest
+	-- to the game's base wins (the areas are x10 - x100 apart, so it can't mix them up). Returns the model gain, or nil
+	function EG.ppActual()
+		local seen = SPTS.gainSeen.PP
+		local st = EST_BYKEY.PP
+		if not (seen and st and os.clock() - seen.at < 30 and seen.base > 0) then return nil end
+		local want = seen.base / multOf("PP")
+		local bestG, bestD
+		for i, a in ipairs(st.areas) do
+			for _, g in ipairs(i == 1 and { a.give, a.give * 10 } or { a.give }) do   -- (the first area: also flying x10)
+				local dd = math.abs(math.log(g) - math.log(want))
+				if not bestD or dd < bestD then bestG, bestD = g, dd end
+			end
+		end
+		if bestD and bestD < math.log(1.4) then return bestG end
+		return nil
+	end
 	function EG.liveCorr(key)
 		local seen, real = SPTS.gainSeen[key], sptsStat(key)
 		local sv = SPTS.calib[key]
@@ -7334,6 +7351,7 @@ do
 		local g
 		if key == "BT" then local _, _, g2 = EG.btActual() g = g2 end      -- (the area / chain you REALLY train in)
 		if key == "FS" then local _, _, g2 = EG.fsActual() g = g2 end      -- (the weight / area you REALLY use)
+		if key == "PP" then g = EG.ppActual() end                          -- (the Psychic area you REALLY meditate in)
 		g = g or EG.seg(key, real, dumb, chain)
 		local tk = SPTS.tickOf(key, real)
 		local gf = EG.gear(key) or 1
@@ -7388,7 +7406,10 @@ do
 		end
 		local idx = areaIndex(st, v)
 		local nextA = st.areas[idx + 1]
-		return st.areas[idx].give, nextA and nextA.at or nil
+		local give = st.areas[idx].give
+		-- PSYCHIC UNDER 1M: Auto Train meditates while FLYING there (SPTS.flyPsy) = x10 (the game's flying bonus)
+		if key == "PP" and SPTS.flyPsy and nextA and nextA.at == 1e6 then give = give * 10 end
+		return give, nextA and nextA.at or nil
 	end
 	function SPTS.tickOf(key, value)
 		if key == "BT" then
