@@ -8536,6 +8536,32 @@ do
 		end
 	end)
 	local function rEvery() return SPTS.x2Skill and R_EVERY_X2 or R_EVERY end
+	-- AUTO KILL ATTACK (the small list next to the Auto Kill switch): which skill Auto Kill uses. What each one sends was
+	-- read from the game (RemoteEvent:FireServer, checked in-game):
+	--   Energy Sphere Punch : { "Skill_SpherePunch", <spot Vector3> }                (cooldown 1 s - known)
+	--   Bullet Punch        : { "Skill_BulletPunch", "Left" / "Right" (in turn), <spot Vector3> }
+	--   Soul Attack         : { "Skill_SoulAttack_NPC", <the NPC's HumanoidRootPart> }, then { "Skill_SoulAttack_End" }
+	--   Sword Array         : { "Skill_SwordRain", <the NPC's UpperTorso> }
+	--   Hammer Strike       : { "Skill_SlamHammer", <the NPC's HumanoidRootPart> }
+	-- CD = seconds between two uses (Sphere's is the game's 1 s; the others are not known yet - set from what you tell me).
+	-- The x2 Skill Speed gamepass halves them.
+	local SKILLS = {
+		{ name = "Energy Sphere Punch", cd = 1.05 },
+		{ name = "Bullet Punch", cd = 1.05 },
+		{ name = "Soul Attack", cd = 3 },
+		{ name = "Sword Array", cd = 3 },
+		{ name = "Hammer Strike", cd = 3 },
+	}
+	local SKILL_BY = {}
+	for _, k in ipairs(SKILLS) do SKILL_BY[k.name] = k end
+	SPTS.huntSkill = "Energy Sphere Punch"
+	SPTS.HUNT_SKILLS = {}
+	for _, k in ipairs(SKILLS) do SPTS.HUNT_SKILLS[#SPTS.HUNT_SKILLS + 1] = k.name end
+	local function skillEvery()
+		local k = SKILL_BY[SPTS.huntSkill] or SKILLS[1]
+		return k.cd * (SPTS.x2Skill and 0.5 or 1) + 0.02
+	end
+	local bulletHand = "Left"
 	local SCAN_EVERY = 1.5   -- seconds between map scans for Bullies (scanning is slow)
 	local STACK_DIST = 6     -- studs in front of you where every target is stacked
 	local HIDDEN_DOWN = 12   -- studs LOWER than you the stack is held while Hidden (Under the Map) is ON: the Sphere goes DOWN, nobody sees it
@@ -8799,6 +8825,38 @@ do
 		end
 		pcall(function() remote:FireServer({ "Skill_SpherePunch", pos }) end)   -- pos = ONE Vector3, like mouse.hit.p
 	end
+	-- THE AUTO KILL ATTACK: the skill picked next to the Auto Kill switch, at the spot (pos) / the NPC (part = its root part)
+	local function attackAt(pos, part)
+		local skill = SPTS.huntSkill
+		if skill == "Energy Sphere Punch" or not SKILL_BY[skill] then punchAt(pos) return end
+		local remote = game:GetService("ReplicatedStorage"):FindFirstChild("RemoteEvent")
+		if not remote then return end
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local at = pos or (part and part.Position)
+		if hrp and at then   -- (like the game: turn toward it first)
+			pcall(function() hrp.CFrame = CFrame.lookAt(hrp.Position, Vector3.new(at.X, hrp.Position.Y, at.Z)) end)
+		end
+		if skill == "Bullet Punch" then
+			if not at then return end
+			pcall(function() remote:FireServer({ "Skill_BulletPunch", bulletHand, at }) end)
+			bulletHand = (bulletHand == "Left") and "Right" or "Left"
+			return
+		end
+		if not (part and part.Parent) then return end
+		local model = part.Parent
+		local root = model:FindFirstChild("HumanoidRootPart") or part
+		if skill == "Soul Attack" then
+			pcall(function() remote:FireServer({ "Skill_SoulAttack_NPC", root }) end)
+			task.wait(0.15)
+			pcall(function() remote:FireServer({ "Skill_SoulAttack_End" }) end)
+		elseif skill == "Sword Array" then
+			local torso = model:FindFirstChild("UpperTorso") or model:FindFirstChild("Torso") or root
+			pcall(function() remote:FireServer({ "Skill_SwordRain", torso }) end)
+		elseif skill == "Hammer Strike" then
+			pcall(function() remote:FireServer({ "Skill_SlamHammer", root }) end)
+		end
+	end
 	-- turn toward the target and put the mouse on it (R aims where the mouse is)
 	local function aimAt(hrp, pos)
 		hrp.CFrame = CFrame.lookAt(hrp.Position, Vector3.new(pos.X, hrp.Position.Y, pos.Z))
@@ -8813,6 +8871,11 @@ do
 	local entry
 	entry = {
 		type = "toggle", name = "Auto Kill", icon = GAME_ICONS.sword, noSave = false,
+		-- the attack Auto Kill uses (the small list left of the switch)
+		sideDropdown = {
+			type = "dropdown", name = "Attack", options = SPTS.HUNT_SKILLS, default = "Energy Sphere Punch", width = 190,
+			callback = function(opt) if opt and opt ~= "" then SPTS.huntSkill = opt end end,
+		},
 		desc = "Goes to the Target's area and keeps punching them (fights to the death). Pull enemies decides if they're pulled to you. PC + mobile.",
 		isLocked = function()
 			if mode ~= "single" or not target.needs then return false, true end   -- only the Bully has a requirement
@@ -8846,6 +8909,7 @@ do
 			local tracked = {}   -- Bully humanoid -> true while alive (to count kills)
 			local pulled = 0
 			local aimPos = nil   -- where the next punch goes (the middle of the stack, or the closest NPC's real spot)
+			local aimPart = nil  -- the NPC the next attack is aimed at (Soul Attack / Sword Array / Hammer Strike need the NPC itself)
 			-- pulling follows the "Pull enemies" toggle. pullChecked = a punch at the pulled stack did damage this visit
 			-- (the Strongest damage test waits for that when pulling, so a pull that doesn't land isn't counted as "Too Tough")
 			local lastStack, lastPunch = {}, nil
@@ -8984,6 +9048,7 @@ do
 				if look.Magnitude < 0.01 then look = Vector3.new(0, 0, -1) end
 				local spot = CFrame.new(hrp.Position + look.Unit * STACK_DIST - Vector3.new(0, UM.on() and HIDDEN_DOWN or 0, 0))
 				local n, sum, stack, nearest, nd = 0, Vector3.zero, {}, nil, nil
+				local firstPart, nearestPart = nil, nil
 				local pullRange = (target.name == "Rogue + Slayer") and PULL_RANGE_BOTH or PULL_RANGE
 				for _, b in ipairs(cache) do
 					if b.hum.Parent and b.hum.Health > 0 and (b.root.Position - hrp.Position).Magnitude < pullRange then
@@ -8994,10 +9059,11 @@ do
 							end)
 							sum = sum + b.root.Position
 							stack[#stack + 1] = b.hum
+							firstPart = firstPart or b.root
 							pcall(huntCheck, b.hum)
 						else
 							local d = (b.root.Position - hrp.Position).Magnitude   -- not moved: its REAL spot
-							if not nd or d < nd then nearest, nd = b.root.Position, d end
+							if not nd or d < nd then nearest, nd, nearestPart = b.root.Position, d, b.root end
 						end
 						n = n + 1
 					end
@@ -9006,8 +9072,10 @@ do
 				lastStack = stack
 				if pulling() then
 					aimPos = (n > 0) and (sum / n) or nil   -- the middle of the stack
+					aimPart = firstPart
 				else
 					aimPos = nearest                        -- the closest NPC where it really is
+					aimPart = nearestPart
 				end
 			end)
 
@@ -9273,12 +9341,12 @@ do
 						-- press R
 						if pulled > 0 then
 							local quick = quickOn()
-							local gap = quick and (rEvery() + 0.02) or (SPTS.rGap or rEvery())
+							local gap = quick and (skillEvery() + 0.02) or (SPTS.rGap or skillEvery())
 							if os.clock() - lastR >= gap and (quick or os.clock() >= (SPTS.huntWalkUntil or 0)) then
 								lastR = os.clock()
 								-- NOT A ROBOT RHYTHM: the next punch comes 0.05 - 0.45 s after the cooldown (random), and now and then
 								-- (about 1 punch in 25) there's a short pause of 1.5 - 4 s, like a person would have
-								SPTS.rGap = rEvery() + 0.05 + math.random() * 0.4
+								SPTS.rGap = skillEvery() + 0.05 + math.random() * 0.4
 								if not quick and math.random(1, 25) == 1 then SPTS.rGap = SPTS.rGap + 1.5 + math.random() * 2.5 end
 								-- did the LAST punch at the pulled stack take health off any of them? (only for the damage test)
 								if pulling() and lastPunch and not pullChecked then
@@ -9311,7 +9379,7 @@ do
 										end
 									end
 								end
-								task.spawn(punchAt, aimPos)
+								task.spawn(attackAt, aimPos, aimPart)
 							end
 							FX.Status.set("hunt", ("Fighting %s - %d %s, %d killed"):format(target.name, pulled, pulling() and "pulled" or "near (punched where they are)", kills))
 						elseif os.clock() - lastKillAt < 3 and os.clock() - lastKillAt > (quickUsed and 0.12 or 0.8) then
@@ -12268,7 +12336,7 @@ local function buildDropdown(row, entry)
 	local refreshMulti -- defined below, once the menu helpers exist
 
 	local btn = new("TextButton", {
-		AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromOffset(RIGHT_X, 42),
+		AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.fromOffset(RIGHT_X - (entry.rightPad or 0), 42),
 		Size = UDim2.fromOffset(W, H), BackgroundColor3 = FIELD, Text = "", AutoButtonColor = false,
 	}, row)
 	corner(btn, UDim.new(0, 14))
@@ -13032,6 +13100,17 @@ local function buildScriptPage(tabName, entries)
 				build(row, entry)
 			else
 				warn("[WORST Hub] unknown control type: " .. tostring(entry.type))
+			end
+			-- SIDE DROPDOWN (entry.sideDropdown = a dropdown entry): a small list LEFT of the row's switch (saved like any row)
+			if entry.sideDropdown and builders.dropdown then
+				local sd = entry.sideDropdown
+				sd._id = entry._id .. "/" .. tostring(sd.name or "side")
+				sd._row, sd._list, sd._order = row, list, i
+				sd.rightPad = sd.rightPad or 78   -- (the switch is 66 wide + a gap)
+				builders.dropdown(row, sd)
+				if entry._desc then
+					entry._desc.Size = UDim2.fromOffset(math.max(entry._desc.Size.X.Offset - (sd.width or 160) - 12, 200), entry._desc.Size.Y.Offset)
+				end
 			end
 			hit.MouseButton1Click:Connect(function() CardPop.open(row, entry, before) end)
 		end
