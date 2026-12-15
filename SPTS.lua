@@ -5293,8 +5293,8 @@ do
 				return true
 			end
 			-- returns true when you are in Walk (slow) at the end
-			local function ensureSlow()
-				if not SPTS.walkAlways then return true end
+			local function ensureSlow(force)   -- force = Walk even with Always Walk off (Movement / Jump training)
+				if not (SPTS.walkAlways or force) then return true end
 				local char = player.Character
 				local hum = char and char:FindFirstChildOfClass("Humanoid")
 				if not (hum and hum.Health > 0) then return false end
@@ -5329,6 +5329,14 @@ do
 				if SPTS.onPhone() then SPTS.phoneWalkOff = os.clock() + 600 end
 				SPTS.log("info", "Couldn't switch to Walk after 3 presses - flying anyway." .. (SPTS.onPhone() and " (phone: not trying again for 10 minutes)" or ""))
 				return false
+			end
+			-- WALK WHILE TRAINING MOVEMENT / JUMP (Sinstick): the game's Walk mode is kept on, so the jumps stay low (Run = high jumps
+			-- that throw you into the air / onto things). Used by the Movement / Jump moving below.
+			function SPTS.ensureWalk()
+				local ch = player.Character
+				local hm = ch and ch:FindFirstChildOfClass("Humanoid")
+				if hm and hm.Health > 0 and isSlow(hm) then return true end
+				return ensureSlow(true)
 			end
 			-- BACK TO RUN: when Auto Train is turned off, the Walk the hub switched on is switched off again (same key press).
 			-- It only presses when the hub made you walk AND you are still slow now (if you already switched back, nothing is pressed).
@@ -5978,10 +5986,16 @@ do
 			end
 			local function startWiggle(my)
 				task.spawn(function()
-					local lastJump = 0
+					local lastJump, lastWalkCheck = 0, 0
 					while on and alive and my == runId do
 						local char = player.Character
 						local hum = char and char:FindFirstChildOfClass("Humanoid")
+						-- WALK, NOT RUN, while training Movement / Jump (Main Train or the Movement/Jump Sub Train): low jumps
+						if (wiggleWanted() or (SPTS.MODE_STAT[SPTS.mainTrain] and not SPTS.huntActive and not SPTS.tpHeld()))
+							and hum and hum.Health > 0 and os.clock() - lastWalkCheck > 2 and SPTS.ensureWalk then
+							lastWalkCheck = os.clock()
+							pcall(SPTS.ensureWalk)
+						end
 						-- (never while you type in a text box, or the letters would end up in it)
 						if wiggleWanted() and hum and hum.Health > 0 then steadyStart() else steadyStop() end
 						if wiggleWanted() and hum and hum.Health > 0 and not UserInputService:GetFocusedTextBox() then
