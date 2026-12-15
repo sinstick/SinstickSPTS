@@ -6683,6 +6683,10 @@ do
 		["100K BT area (Igloo)"] = { "Iceberg (100K ", ")" }, ["1M BT area"] = { "Tornado (1M ", ")" },
 		["10M BT area"] = { "Volcano (10M ", ")" }, ["1B BT area"] = { "Hell Fire Pit (1B ", ")" },
 		["100B BT area"] = { "Green Acid Pool (100B ", ")" }, ["10T BT area"] = { "Red Acid Pool (10T ", ")" },
+		-- Fist areas (with the game's Fist icon)
+		["100 FS area"] = { "Rock (", ")", "fs" }, ["100K FS area"] = { "Crystal (", ")", "fs" },
+		["1B FS area"] = { "Blue God Star (1B ", ")", "fs" }, ["100B FS area"] = { "Green God Star (100B ", ")", "fs" },
+		["10T FS area"] = { "Red God Star (10T ", ")", "fs" },
 	}
 	local tpOptions, tpCF, tpIconAt = {}, {}, {}
 	for _, mode in ipairs(TP_ORDER) do
@@ -6690,8 +6694,9 @@ do
 			local nm = TP_NAME[sp.name]
 			local shown = sp.name
 			if type(nm) == "table" then
-				shown = nm[1] .. ICON_GAP .. nm[2]
-				tpIconAt[shown] = nm[1]
+				-- (a name ending in "(" has no space before the icon: one more space keeps the same room for it)
+				shown = nm[1] .. ICON_GAP .. (nm[1]:sub(-1) == " " and "" or " ") .. nm[2]
+				tpIconAt[shown] = { nm[1], nm[3] or "bt" }
 			elseif nm then
 				shown = nm
 			end
@@ -6701,24 +6706,28 @@ do
 			end
 		end
 	end
-	-- the icon: YOUR picture (assets/bt_icon.png in the repo, downloaded once into the hub's folder, needs writefile +
-	-- getcustomasset), else the game's own Body Toughness icon
+	-- the icons: YOUR pictures (assets/bt_icon.png, assets/fs_icon.png in the repo - transparent), downloaded once into the
+	-- hub's folder (needs writefile + getcustomasset), else the game's own Body Toughness / Fist icons
+	SPTS.tpIcons = { bt = GAME_ICONS.bt, fs = GAME_ICONS.fist }
 	SPTS.btIcon = GAME_ICONS.bt
 	task.spawn(function()
 		local getAsset = getcustomasset or getsynasset
 		if not (hasFiles and getAsset) then return end
-		local path = STORE_DIR .. "/bt_icon.png"
-		pcall(function()
-			if not isfile(path) then
-				local base = (tostring(SPTS.SCRIPT_URL or "")):gsub("[^/]+$", "")
-				local ok, data = pcall(function() return game:HttpGet(base .. "assets/bt_icon.png") end)
-				if ok and type(data) == "string" and data:sub(2, 4) == "PNG" then writefile(path, data) end
-			end
-			if isfile(path) then
-				local okA, id = pcall(getAsset, path)
-				if okA and type(id) == "string" and id ~= "" then SPTS.btIcon = id end
-			end
-		end)
+		local base = (tostring(SPTS.SCRIPT_URL or "")):gsub("[^/]+$", "")
+		for _, k in ipairs({ "bt", "fs" }) do
+			pcall(function()
+				local path = STORE_DIR .. "/" .. k .. "_icon.png"
+				if not isfile(path) then
+					local ok, data = pcall(function() return game:HttpGet(base .. "assets/" .. k .. "_icon.png") end)
+					if ok and type(data) == "string" and data:sub(2, 4) == "PNG" then writefile(path, data) end
+				end
+				if isfile(path) then
+					local okA, id = pcall(getAsset, path)
+					if okA and type(id) == "string" and id ~= "" then SPTS.tpIcons[k] = id end
+				end
+			end)
+		end
+		SPTS.btIcon = SPTS.tpIcons.bt
 	end)
 	local tpChoice = tpOptions[1]
 	-- LOCATION (Main > Train, where "Best Right Now" was): the list of spots + a Teleport button right next to it
@@ -6727,7 +6736,7 @@ do
 		desc = "Pick a training spot to teleport.",
 		inlineIcon = function(opt)
 			local at = tpIconAt[opt]
-			if at then return SPTS.btIcon, at end
+			if at then return SPTS.tpIcons[at[2]] or GAME_ICONS.bt, at[1] end
 			return nil
 		end,
 		callback = function(opt) tpChoice = opt end,
