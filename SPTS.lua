@@ -4581,6 +4581,29 @@ do
 			SPTS.wakeEquip = true
 		end,
 	}
+	-- the Weight row's text: "Selected: Auto. Training: Weight V" (the weight really lifted, in its colour)
+	task.spawn(function()
+		local ROM = { "I", "II", "III", "IV", "V", "VI", "VII" }
+		while alive do
+			local d = weightEntry._desc
+			if d and d.Parent then
+				local best = SPTS.bestWeightIdx and SPTS.bestWeightIdx() or 0
+				local sel = SPTS.dumbWeight and ("Weight " .. ROM[SPTS.dumbWeight]) or "Auto"
+				local t
+				if best < 1 then
+					t = ("Selected: %s. Training: no dumbbell yet (Weight I needs %s Fist)"):format(sel, SPTS.fmt(SPTS.FIST_WEIGHTS[1]))
+				else
+					local n = SPTS.dumbWeight and math.min(SPTS.dumbWeight, best) or best
+					local c = SPTS.weightGlow and SPTS.weightGlow(n)
+					local name = "Weight " .. ROM[n]
+					if c then name = ('<font color="rgb(%d,%d,%d)">%s</font>'):format(math.floor(c.R * 255), math.floor(c.G * 255), math.floor(c.B * 255), name) end
+					t = ("Selected: %s. Training: %s"):format(sel, name)
+				end
+				if d.Text ~= t then d.Text = t end
+			end
+			task.wait(1)
+		end
+	end)
 	local slideState = {}
 	local function slideRow(entry, show, animate)
 		local row = entry._row
@@ -11679,6 +11702,8 @@ local DUMB_FX = {
 	{ speed = 0.47, glowT = 0.42, glow = Color3.fromRGB(240, 80, 255), cols = { Color3.fromRGB(255, 75, 240), Color3.fromRGB(185, 95, 255), Color3.fromRGB(255, 160, 255), Color3.fromRGB(135, 115, 255), Color3.fromRGB(255, 110, 200) } },
 	{ speed = 0.58, glowT = 0.32, glow = Color3.fromRGB(255, 215, 40), cols = { Color3.fromRGB(255, 245, 70), Color3.fromRGB(255, 150, 30), Color3.fromRGB(255, 85, 45), Color3.fromRGB(255, 205, 0), Color3.fromRGB(255, 255, 160) } },
 }
+-- a weight's glow colour (for texts that name it)
+function SPTS.weightGlow(n) local fx = DUMB_FX[n] return fx and fx.glow or nil end
 -- the highest weight your Fist can lift right now (0 = none yet)
 function SPTS.bestWeightIdx()
 	local fs
