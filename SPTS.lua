@@ -4655,6 +4655,8 @@ do
 			-- DROPDOWN "Main Train": where you train (and what the rows below show)
 			type = "dropdown", name = "Main Train", icon = GAME_ICONS.arm, options = MODES, default = "Movement Speed", width = 240,
 			desc = "Where you train. Auto Train follows it (Auto Quest can take over).",
+			-- "Dumbbells" in the colours of your highest dumbbell weight (see DUMBBELL TEXT)
+			textFx = function(lab, opt) if SPTS.dumbbellTextFx then SPTS.dumbbellTextFx(lab, opt) end end,
 			-- each stat with its picture after the name (the same transparent icons as the Location list)
 			inlineIcon = function(opt)
 				local k = ({ ["Fist Strength"] = "fs", Dumbbells = "db", ["Body Toughness"] = "bt", ["Body Chains"] = "ch",
@@ -11627,6 +11629,90 @@ local function register(entry, ctrl)
 	controls[entry._id] = ctrl
 end
 
+---------------------------------------------------------------- DUMBBELL TEXT (Main Train "Dumbbells")
+-- The word "Dumbbells" shows the colours of the HIGHEST dumbbell weight your Fist can lift (I..VII, the game's FS_Weight data),
+-- sliding sideways, with a soft glow outline in that weight's colour. Colours picked from the weights in-game:
+--   I grey stone, II stone + orange lava, III red / orange fire, IV white + black, V navy + cyan lightning,
+--   VI black + magenta / purple neon, VII black + yellow neon + orange lava. (The dark tones are lifted so the text stays readable.)
+local DUMB_FX = {
+	{ glow = Color3.fromRGB(220, 230, 255), cols = { Color3.fromRGB(240, 240, 248), Color3.fromRGB(125, 125, 140), Color3.fromRGB(255, 255, 255), Color3.fromRGB(95, 95, 110) } },
+	{ glow = Color3.fromRGB(255, 120, 60), cols = { Color3.fromRGB(255, 140, 30), Color3.fromRGB(115, 90, 95), Color3.fromRGB(255, 205, 70), Color3.fromRGB(90, 65, 70) } },
+	{ glow = Color3.fromRGB(255, 60, 40), cols = { Color3.fromRGB(255, 45, 30), Color3.fromRGB(255, 150, 20), Color3.fromRGB(175, 25, 25), Color3.fromRGB(255, 220, 80) } },
+	{ glow = Color3.fromRGB(220, 225, 255), cols = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(70, 70, 80), Color3.fromRGB(230, 235, 255), Color3.fromRGB(50, 50, 60) } },
+	{ glow = Color3.fromRGB(0, 200, 255), cols = { Color3.fromRGB(0, 225, 255), Color3.fromRGB(35, 70, 130), Color3.fromRGB(150, 245, 255), Color3.fromRGB(25, 50, 100) } },
+	{ glow = Color3.fromRGB(230, 60, 255), cols = { Color3.fromRGB(255, 70, 235), Color3.fromRGB(150, 60, 255), Color3.fromRGB(95, 30, 110), Color3.fromRGB(255, 170, 250) } },
+	{ glow = Color3.fromRGB(255, 220, 40), cols = { Color3.fromRGB(255, 235, 40), Color3.fromRGB(255, 100, 20), Color3.fromRGB(95, 40, 15), Color3.fromRGB(255, 170, 30) } },
+}
+-- the highest weight your Fist can lift right now (0 = none yet)
+function SPTS.bestWeightIdx()
+	local fs
+	for _, st in ipairs(SPTS.STATS or {}) do
+		if st.key == "FS" then local ok, v = pcall(SPTS.read, st) fs = ok and tonumber(v) or nil end
+	end
+	local n = 0
+	if fs then for i, need in ipairs(SPTS.FIST_WEIGHTS or {}) do if fs >= need then n = i end end end
+	return n
+end
+local dumbLabels = setmetatable({}, { __mode = "k" })   -- label -> { grad, stroke }: every "Dumbbells" text on screen
+local dumbIdx, dumbIdxAt, dumbLoop = 0, -1, false
+local function dumbColor(pal, x)   -- the palette as a loop: x in [0, 1)
+	local n = #pal
+	local f = (x % 1) * n
+	local i = math.floor(f)
+	local a, b = pal[i + 1], pal[(i + 1) % n + 1]
+	local t = f - i
+	t = t * t * (3 - 2 * t)   -- (smooth)
+	return a:Lerp(b, t)
+end
+local function dumbStep()
+	if os.clock() - dumbIdxAt > 2 then dumbIdxAt, dumbIdx = os.clock(), SPTS.bestWeightIdx() end
+	local fx = DUMB_FX[math.clamp(dumbIdx, 1, #DUMB_FX)]
+	local shift = (os.clock() * 0.35) % 1   -- (one full sweep every ~3 s, sliding sideways)
+	local kp = {}
+	for i = 0, 8 do
+		local p = i / 8
+		kp[#kp + 1] = ColorSequenceKeypoint.new(p, dumbColor(fx.cols, p - shift))
+	end
+	local seq = ColorSequence.new(kp)
+	for lab, d in pairs(dumbLabels) do
+		if lab.Parent and d.grad.Parent then
+			if dumbIdx > 0 and lab.TextColor3 ~= Color3.new(1, 1, 1) then lab.TextColor3 = Color3.new(1, 1, 1) end   -- (the gradient multiplies the text colour: white = the real colours)
+			d.grad.Color = seq
+			d.stroke.Color = fx.glow
+			d.stroke.Enabled = dumbIdx > 0
+			d.grad.Enabled = dumbIdx > 0
+		else
+			dumbLabels[lab] = nil
+		end
+	end
+end
+-- puts the effect on a text (or takes it off when the text is something else)
+function SPTS.dumbbellTextFx(lab, text)
+	-- (with an inline icon the visible words are in its "Pre" piece)
+	local holder = lab:FindFirstChild("InlineIcon")
+	local target = holder and holder:FindFirstChild("Pre") or lab
+	local on = tostring(text) == "Dumbbells"
+	local old = dumbLabels[target]
+	if not on then
+		if old then pcall(function() old.grad:Destroy() old.stroke:Destroy() end) dumbLabels[target] = nil end
+		return
+	end
+	if old then return end
+	local grad = Instance.new("UIGradient")
+	grad.Parent = target
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	stroke.Thickness = 1
+	stroke.Transparency = 0.55   -- (a soft glow around the letters)
+	stroke.Parent = target
+	dumbLabels[target] = { grad = grad, stroke = stroke }
+	if not dumbLoop then
+		dumbLoop = true
+		connect(game:GetService("RunService").RenderStepped, function() pcall(dumbStep) end)
+	end
+	pcall(dumbStep)
+end
+
 ---------------------------------------------------------------- button
 local function buildButton(row, entry)
 	local btn = new("TextButton", {
@@ -12532,6 +12618,7 @@ local function buildDropdown(row, entry)
 		lab.MaxVisibleGraphemes = 0
 	end
 	inlineIcon(txt, current)
+	if entry.textFx then pcall(entry.textFx, txt, current) end
 
 	local CHEV_REST = UDim2.new(1, -22, 0.5, 0)
 	local chev = new("Frame", {
@@ -12568,6 +12655,7 @@ local function buildDropdown(row, entry)
 	local function setText(text)
 		txt.Text = tostring(text)
 		inlineIcon(txt, text)
+		if entry.textFx then pcall(entry.textFx, txt, text) end
 		txt.TextTransparency = 1
 		txt.Position = UDim2.fromOffset(14, 10)
 		tweenX(txt, { TextTransparency = 0, Position = UDim2.fromOffset(14, 0) }, 0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
@@ -12754,6 +12842,7 @@ local function buildDropdown(row, entry)
 				TextTransparency = animate and 1 or 0,
 			}, o)
 			inlineIcon(lbl, opt)
+			if entry.textFx then pcall(entry.textFx, lbl, opt) end
 			local bar, chk
 			if selected then
 				bar = new("Frame", {
