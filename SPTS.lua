@@ -2307,17 +2307,45 @@ local TAB_SCRIPTS = {
 	Settings = { pages = { { name = "Ui", entries = {
 		{
 			-- BUTTON "Refresh/Reload Script": loads the newest copy of this same version (main or test) from GitHub right now.
+			-- It asks GitHub for the branch's newest commit first and loads THAT exact commit, so it never gets an old copy
+			-- (the normal branch link can keep serving the previous copy for a few minutes after an update).
 			-- Your settings are saved first; the new copy closes this one by itself and loads them back.
-			-- If the download or the code fails, this copy keeps running (the button shows Failed).
+			-- If the download or the code fails, this copy keeps running (the button shows Failed, the reason is in Logs / F9).
 			type = "button", name = "Refresh/Reload Script", icon = "🔄", btnText = "Reload", noSave = true,
 			desc = "Loads the newest version of this script from GitHub right now. Your settings stay.",
 			run = function()
+				local function fail(why)
+					SPTS.log("info", "Reload failed: " .. why)
+					warn("[WORST Hub] Reload failed: " .. why)
+					error(why)
+				end
 				local url = SPTS.SCRIPT_URL
-				if not url then error("no script link") end
-				local ok, src = pcall(function() return game:HttpGet(url .. "?t=" .. os.time()) end)
-				if not (ok and type(src) == "string" and #src > 1000) then error("couldn't download the script: " .. tostring(src)) end
+				if not url then fail("no script link") end
+				local get = function(u) return game:HttpGet(u) end
+				-- the newest commit of the branch -> its exact file (falls back to the branch link)
+				local owner, repo, branch, path = url:match("^https://raw%.githubusercontent%.com/([^/]+)/([^/]+)/refs/heads/([^/]+)/(.+)$")
+				local sha, src
+				if owner then
+					local ok, body = pcall(get, ("https://api.github.com/repos/%s/%s/commits/%s?t=%d"):format(owner, repo, branch, os.time()))
+					local ok2, data = pcall(function() return HttpService:JSONDecode(body) end)
+					sha = ok and ok2 and type(data) == "table" and type(data.sha) == "string" and data.sha or nil
+					if sha then
+						local okS, body2 = pcall(get, ("https://raw.githubusercontent.com/%s/%s/%s/%s"):format(owner, repo, sha, path))
+						if okS then src = body2 end
+					end
+				end
+				if not src then
+					local ok, body = pcall(get, url .. "?t=" .. os.time())
+					if not ok then fail("couldn't download the script: " .. tostring(body)) end
+					src = body
+				end
+				if not (type(src) == "string" and #src > 1000) then fail("the download was empty") end
 				local fn, err = loadstring(src)
-				if not fn then error("the downloaded script has an error: " .. tostring(err)) end
+				if not fn then fail("the downloaded script has an error: " .. tostring(err)) end
+				local tag = sha and ("commit " .. sha:sub(1, 7)) or "branch link (couldn't read the newest commit)"
+				print(("[WORST Hub] Reloading: %s (%d bytes)%s"):format(tag, #src,
+					(env.WORSTHubSHA and sha and env.WORSTHubSHA == sha) and " - same commit as the last reload, nothing new on GitHub" or ""))
+				env.WORSTHubSHA = sha or env.WORSTHubSHA
 				pcall(Config.save, true)
 				task.delay(0.3, function()   -- (lets the button show Done first; the new copy then replaces this one)
 					local ran, why = pcall(fn)
