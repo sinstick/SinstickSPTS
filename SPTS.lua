@@ -4654,6 +4654,15 @@ do
 			-- DROPDOWN "Main Train": where you train (and what the rows below show)
 			type = "dropdown", name = "Main Train", icon = GAME_ICONS.arm, options = MODES, default = "Movement Speed", width = 240,
 			desc = "Where you train. Auto Train follows it (Auto Quest can take over).",
+			-- each stat with its picture after the name (the same transparent icons as the Location list)
+			inlineIcon = function(opt)
+				local k = ({ ["Fist Strength"] = "fs", Dumbbells = "fs", ["Body Toughness"] = "bt", ["Body Chains"] = "bt",
+					Psychic = "pp", ["Movement Speed"] = "ms", ["Jump Power"] = "jf" })[opt]
+				if not k then return nil end
+				local icons = SPTS.tpIcons or {}
+				local fallback = ({ fs = GAME_ICONS.fist, bt = GAME_ICONS.bt, pp = GAME_ICONS.pp, ms = GAME_ICONS.ms, jf = GAME_ICONS.arm })[k]
+				return icons[k] or fallback, opt, (k == "fs" and 5 or 0)
+			end,
 			callback = function(opt)
 				-- the shown name -> the real training (+ Fist Weight / Body Chains)
 				if opt == "Fist" then opt = "Fist Strength" end   -- (an old saved "Fist")
@@ -6787,13 +6796,13 @@ do
 	end
 	-- the icons: YOUR pictures (assets/bt_icon.png, fs_icon.png, pp_icon.png in the repo - transparent), downloaded once into the
 	-- hub's folder (needs writefile + getcustomasset), else the game's own Body Toughness / Fist icons
-	SPTS.tpIcons = { bt = GAME_ICONS.bt, fs = GAME_ICONS.fist, pp = GAME_ICONS.pp }
+	SPTS.tpIcons = { bt = GAME_ICONS.bt, fs = GAME_ICONS.fist, pp = GAME_ICONS.pp, ms = GAME_ICONS.ms, jf = GAME_ICONS.arm }
 	SPTS.btIcon = GAME_ICONS.bt
 	task.spawn(function()
 		local getAsset = getcustomasset or getsynasset
 		if not (hasFiles and getAsset) then return end
 		local base = (tostring(SPTS.SCRIPT_URL or "")):gsub("[^/]+$", "")
-		for _, k in ipairs({ "bt", "fs", "pp" }) do
+		for _, k in ipairs({ "bt", "fs", "pp", "ms", "jf" }) do
 			pcall(function()
 				local path = STORE_DIR .. "/" .. k .. "_icon.png"
 				if not isfile(path) then
