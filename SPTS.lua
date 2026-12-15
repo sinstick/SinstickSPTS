@@ -143,12 +143,12 @@ SPTS.SUB_BY_MAIN = {
 }
 -- SPECIAL: these user ids see the [Main] tab as [Special]: everything is the same, only the Main / Sub Train lists change.
 SPTS.SPECIAL = SPECIAL_IDS[player.UserId] == true   -- (the list is at the very top of the script)
-SPTS.SPECIAL_MODES = { "Fist Strength", "Dumbbells", "Body Toughness", "Body Chains", "Movement Speed", "Jump Power", "Psychic" }
+SPTS.SPECIAL_MODES = { "Fist Strength", "Dumbbells", "Body Toughness", "Body Chains", "Movement Speed", "Jump Power", "Psychic Power" }
 -- [Special] Main Train -> the training it really is (its spots / stat)
 SPTS.SPECIAL_MAIN = {
 	["Fist Strength"] = "Fist", ["Dumbbells"] = "Fist", Fist = "Fist",
 	["Body Toughness"] = "Body Toughness", ["Body Chains"] = "Body Toughness",
-	Psychic = "Psychic", ["Movement Speed"] = "Movement Speed", ["Jump Power"] = "Jump Power",
+	Psychic = "Psychic", ["Psychic Power"] = "Psychic", ["Movement Speed"] = "Movement Speed", ["Jump Power"] = "Jump Power",
 }
 -- [Special] Sub Train options of each Main Train (Movement Speed / Jump Power have none)
 SPTS.SPECIAL_SUB = {
@@ -157,7 +157,7 @@ SPTS.SPECIAL_SUB = {
 	-- the dumbbell works anywhere, so with Fist Weight the Fist spot is used (no teleport) - one tool at a time, never two
 	["Dumbbells"] = { "None", "Body Toughness", "Movement/Jump" },   -- (Body Toughness = you go to the BT area WITH the dumbbell in hand; no Body Chains / Psychic)
 	-- Body Toughness (v1.44): Movement Speed = only the W / S moving, Jump Force = only the jumps, MS/JF = both (the old Movement/Jump)
-	["Body Toughness"] = { "None", "Fist Strength", "Dumbbells", "Movement Speed", "Jump Force", "MS/JF", "Psychic" },
+	["Body Toughness"] = { "None", "Fist Strength", "Dumbbells", "Movement Speed", "Jump Force", "MS/JF", "Psychic Power" },
 	-- Body Chains: NO Sub Train (v1.44 - the chain is held on its own)
 	-- Psychic: NO Sub Train (Sinstick, v1.44 - the old "Body Toughness" one, meditating in the BT area under 1M PP, is gone)
 	-- Movement Speed / Jump Power (v1.44): the Fist tool or the dumbbell in your hand on the treadmill / trampoline.
@@ -169,7 +169,7 @@ SPTS.SPECIAL_SUB = {
 SPTS.NORMAL_SUB = {
 	["Fist Strength"] = { "None", "Movement Speed", "Jump Force", "MS/JF" },
 	["Dumbbells"] = { "None", "Body Toughness", "Movement/Jump" },
-	["Body Toughness"] = { "None", "Fist Strength", "Dumbbells", "Movement Speed", "Jump Force", "MS/JF", "Psychic" },
+	["Body Toughness"] = { "None", "Fist Strength", "Dumbbells", "Movement Speed", "Jump Force", "MS/JF", "Psychic Power" },
 }
 -- (Psychic has no Sub Train any more: SUB_FOR.Psychic stays unset)
 SPTS.SUB_FOR["Movement Speed"], SPTS.SUB_FOR["Jump Power"] = true, true   -- (Fist Strength / Dumbbells / None)
@@ -4505,6 +4505,7 @@ do
 		end
 		-- Body Toughness / Fist Strength: the old "Movement/Jump" / "Fist + Move/Jump" (saved settings, Auto Quest) is "MS/JF" now
 		if table.find(want, "MS/JF") and (SPTS.subTrain == SPTS.MOVE_SUB or SPTS.subTrain == SPTS.FIST_MOVE) then SPTS.subTrain = "MS/JF" end
+		if SPTS.subTrain == "Psychic" and table.find(want, "Psychic Power") then SPTS.subTrain = "Psychic Power" end   -- (renamed in v1.44)
 		table.clear(subOpts)
 		for _, o in ipairs(SPTS.usable(want, SPTS.subTrain)) do subOpts[#subOpts + 1] = o end
 		local pickOpt = table.find(subOpts, SPTS.subTrain) and SPTS.subTrain or subOpts[1]
@@ -4657,7 +4658,7 @@ do
 			-- each stat with its picture after the name (the same transparent icons as the Location list)
 			inlineIcon = function(opt)
 				local k = ({ ["Fist Strength"] = "fs", Dumbbells = "fs", ["Body Toughness"] = "bt", ["Body Chains"] = "bt",
-					Psychic = "pp", ["Movement Speed"] = "ms", ["Jump Power"] = "jf" })[opt]
+					Psychic = "pp", ["Psychic Power"] = "pp", ["Movement Speed"] = "ms", ["Jump Power"] = "jf" })[opt]
 				if not k then return nil end
 				local icons = SPTS.tpIcons or {}
 				local fallback = ({ fs = GAME_ICONS.fist, bt = GAME_ICONS.bt, pp = GAME_ICONS.pp, ms = GAME_ICONS.ms, jf = GAME_ICONS.arm })[k]
@@ -4666,6 +4667,7 @@ do
 			callback = function(opt)
 				-- the shown name -> the real training (+ Fist Weight / Body Chains)
 				if opt == "Fist" then opt = "Fist Strength" end   -- (an old saved "Fist")
+				if opt == "Psychic" then opt = "Psychic Power" end   -- (an old saved "Psychic": renamed in v1.44)
 				SPTS.mainShown = SPTS.SPECIAL_MAIN[opt] and opt or "Movement Speed"
 				SPTS.mainTrain = SPTS.SPECIAL_MAIN[SPTS.mainShown]   -- (the Sub Train can still change it, see applySpecial)
 				SPTS.fistWeight = SPTS.mainShown == "Dumbbells"
@@ -5699,6 +5701,7 @@ do
 			-- (If a press ever takes the tool off instead, the next check sees an empty hand and presses again.)
 			-- with a Sub Train (Main = Body Toughness / Fist) the Sub Train picks the tool
 			local SUB_KEY = { ["Fist Strength"] = Enum.KeyCode.One, ["Fist + Move/Jump"] = Enum.KeyCode.One, Psychic = Enum.KeyCode.Three,
+				["Psychic Power"] = Enum.KeyCode.Three,
 				["Dumbbells"] = Enum.KeyCode.One,
 				["Body Toughness"] = Enum.KeyCode.Three }   -- (Psychic main + Body Toughness sub: meditating in the BT area)   -- (Fist Weight with no dumbbell yet = the normal Fist)
 			local function keyFor(mode)
@@ -5708,7 +5711,7 @@ do
 				end
 				if SPTS.SUB_FOR[mode] and mode ~= "Psychic" and not (SPTS.fistWeight and SPTS.subTrain == "Body Toughness") then   -- (Psychic's Sub Train is only the dumbbell, see DUMBBELL; Fist Weight + BT: the dumbbell too)
 					local k = SUB_KEY[SPTS.subTrain]
-					if k then return k, (SPTS.subTrain == "Psychic" or SPTS.subTrain == "Body Toughness") end
+					if k then return k, (SPTS.subTrain == "Psychic" or SPTS.subTrain == "Psychic Power" or SPTS.subTrain == "Body Toughness") end
 				end
 				return TOOL_KEY[mode], mode == "Psychic"
 			end
@@ -6344,6 +6347,7 @@ do
 	-- switches Main Train / Sub Train (the dropdowns show it too)
 	local function setMainTrain(opt)
 		if opt == "Fist" then opt = "Fist Strength" end   -- (the Main Train list calls it Fist Strength)
+		if opt == "Psychic" then opt = "Psychic Power" end   -- (the lists call it Psychic Power)
 		if SPTS.mainShown == opt then return end
 		if mainEntry._refresh then mainEntry._refresh(opt) end
 		mainEntry.callback(opt)
@@ -6351,6 +6355,7 @@ do
 	local function setSubTrain(opt)
 		-- ([Special] Body Toughness has no "Fist + Move/Jump": Movement/Jump instead)
 		if opt == SPTS.FIST_MOVE then opt = SPTS.MOVE_SUB end
+		if opt == "Psychic" then opt = "Psychic Power" end   -- (the lists call it Psychic Power)
 		if not opt or SPTS.subTrain == opt then return end
 		if subEntry._refresh then subEntry._refresh(opt) end
 		SPTS.questSettingSub = true
