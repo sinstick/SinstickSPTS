@@ -12203,32 +12203,49 @@ local function buildDropdown(row, entry)
 		end
 		if not (img and prefix) then
 			if old then old:Destroy() end
+			lab.MaxVisibleGraphemes = -1
 			return
 		end
-		-- Roblox lays it out itself: an invisible copy of the text in front of the icon (same font / size, sized by the real
-		-- drawn text), then the icon right after it - so it sits after the number on every name, at every window size.
-		local holder, ghost, ic = old, nil, nil
+		-- Roblox lays the whole name out itself: [text before] [icon] [text after], with the SAME gap on both sides of the icon
+		-- (so it sits exactly in the middle of the brackets, on every name and at every window size). The label's own text is
+		-- hidden (MaxVisibleGraphemes 0 - its fades / colours still work: the pieces copy them).
+		local holder = old
+		local pre, ic, post
 		if not holder then
 			holder = new("Frame", { Name = "InlineIcon", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }, lab)
 			new("UIListLayout", {
 				FillDirection = Enum.FillDirection.Horizontal, VerticalAlignment = Enum.VerticalAlignment.Center,
-				SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 2),
+				SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3),
 			}, holder)
-			ghost = new("TextLabel", {
-				Name = "Ghost", LayoutOrder = 1, BackgroundTransparency = 1, TextTransparency = 1, AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, lab.TextSize + 6), TextXAlignment = Enum.TextXAlignment.Left,
-			}, holder)
+			local function piece(name, order)
+				return new("TextLabel", {
+					Name = name, LayoutOrder = order, BackgroundTransparency = 1, AutomaticSize = Enum.AutomaticSize.X,
+					Size = UDim2.fromOffset(0, lab.TextSize + 6), TextXAlignment = Enum.TextXAlignment.Left,
+				}, holder)
+			end
+			pre = piece("Pre", 1)
 			ic = new("ImageLabel", { Name = "Icon", LayoutOrder = 2, BackgroundTransparency = 1, ScaleType = Enum.ScaleType.Fit }, holder)
-			lab:GetPropertyChangedSignal("TextTransparency"):Connect(function() ic.ImageTransparency = lab.TextTransparency end)
+			post = piece("Post", 3)
+			local function copy()
+				for _, t in ipairs({ pre, post }) do
+					t.TextTransparency, t.TextColor3, t.Font, t.TextSize = lab.TextTransparency, lab.TextColor3, lab.Font, lab.TextSize
+				end
+				ic.ImageTransparency = lab.TextTransparency
+			end
+			for _, prop in ipairs({ "TextTransparency", "TextColor3", "Font", "TextSize" }) do
+				lab:GetPropertyChangedSignal(prop):Connect(copy)
+			end
+			copy()
 		else
-			ghost, ic = holder:FindFirstChild("Ghost"), holder:FindFirstChild("Icon")
+			pre, ic, post = holder:FindFirstChild("Pre"), holder:FindFirstChild("Icon"), holder:FindFirstChild("Post")
 		end
-		ghost.Font, ghost.TextSize = lab.Font, lab.TextSize
-		ghost.Text = (prefix:gsub("%s+$", ""))   -- (the text without its trailing space; the padding is the gap)
-		holder.ZIndex, ghost.ZIndex, ic.ZIndex = lab.ZIndex, lab.ZIndex, lab.ZIndex
+		local s0 = tostring(text)
+		pre.Text = (prefix:gsub("%s+$", ""))
+		post.Text = (s0:sub(#prefix + 1):gsub("^%s+", ""))
+		holder.ZIndex, pre.ZIndex, ic.ZIndex, post.ZIndex = lab.ZIndex, lab.ZIndex, lab.ZIndex, lab.ZIndex
 		ic.Image = img
 		ic.Size = UDim2.fromOffset(lab.TextSize + 6, lab.TextSize + 6)   -- (a bit bigger than the text)
-		ic.ImageTransparency = lab.TextTransparency
+		lab.MaxVisibleGraphemes = 0
 	end
 	inlineIcon(txt, current)
 
