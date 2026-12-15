@@ -1918,7 +1918,7 @@ do
 		end
 	end)
 	end
-	task.delay(1, function() if FX.bg then FX.startBgImage() end end)   -- (on at start: load it)
+	if FX.bg then FX.startBgImage() end   -- (on at start: built right away, exactly like before)
 end
 
 local Config = {}
