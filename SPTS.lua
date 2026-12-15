@@ -5066,7 +5066,7 @@ do
 			-- TOOL KEYS: the hotbar key pressed for each Main Train option
 			--   Movement Speed / Jump Power -> 1 (Fist, side training)   Fist -> 1 (the game auto-clicks it)
 			--   Body Toughness -> no tool (the area trains it; the Sub Train decides)   Psychic -> 3 (then it is pressed once to start the grind)
-			local TOOL_KEY = {   -- (Movement Speed / Jump Power Main Train: no tool - empty hands, no Fist training on the side)
+			local TOOL_KEY = {   -- (Movement Speed / Jump Power Main Train: no tool - the hub doesn't touch your hands, see below)
 				Fist = Enum.KeyCode.One,
 				Psychic = Enum.KeyCode.Three,
 			}
@@ -5834,6 +5834,11 @@ do
 					if hum0 then pcall(function() hum0:UnequipTools() end) end
 					SPTS.chainSent, lastKey = nil, nil
 					SPTS.log("weight", "Took the BT chain off")
+					return
+				end
+				if not kc and SPTS.MODE_STAT[mode] then
+					-- Movement Speed / Jump Power Main Train: the hub leaves your hands ALONE (no tool put on, nothing put away)
+					lastKey = nil
 					return
 				end
 				if not kc then
