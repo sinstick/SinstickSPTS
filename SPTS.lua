@@ -158,6 +158,10 @@ SPTS.SPECIAL_SUB = {
 	["Body Toughness"] = { "Fist Strength", "Dumbbells", "Movement/Jump", "Psychic" },
 	["Body Chains"] = { "None" },   -- (the chain is held on its own)
 	-- Psychic: NO Sub Train (Sinstick, v1.44 - the old "Body Toughness" one, meditating in the BT area under 1M PP, is gone)
+	-- Movement Speed / Jump Power (v1.44): the Fist tool or the dumbbell in your hand on the treadmill / trampoline.
+	-- "None" first = nothing in your hands is touched (the default)
+	["Movement Speed"] = { "None", "Fist Strength", "Dumbbells" },
+	["Jump Power"] = { "None", "Fist Strength", "Dumbbells" },
 }
 -- EVERYONE ELSE uses the same Main Train list: the chain is only a Main Train (Body Chains has no Sub Train), Psychic has no Sub Train.
 SPTS.NORMAL_SUB = {
@@ -166,6 +170,7 @@ SPTS.NORMAL_SUB = {
 	["Body Toughness"] = { "Fist Strength", "Dumbbells", "Movement/Jump", "Psychic" },
 }
 -- (Psychic has no Sub Train any more: SUB_FOR.Psychic stays unset)
+SPTS.SUB_FOR["Movement Speed"], SPTS.SUB_FOR["Jump Power"] = true, true   -- (Fist Strength / Dumbbells / None)
 -- the Sub Train list of the Main Train shown now (nil = no Sub Train)
 function SPTS.subList() return SPTS.SPECIAL_SUB[SPTS.mainShown] end   -- (same lists for Normal and Special)
 -- HIDDEN UNTIL YOU HAVE THEM: Fist Weight / Body Chains only show when the tool is in your inventory AND your stat is
@@ -5717,6 +5722,8 @@ do
 					if SPTS.bodyChains and SPTS.chainActive(mode) then return nil end   -- (the chain is held on its own, see holdTool)
 					return { weight = n }
 				end
+				-- Movement Speed / Jump Power + Sub Train Dumbbells: the dumbbell on the treadmill / trampoline
+				if SPTS.MODE_STAT[mode] and SPTS.subTrain == "Dumbbells" then return { weight = n } end
 				return nil
 			end
 			-- FIST WEIGHT RUNNING: Main Train = Fist Weight and a dumbbell is ready. Then Auto Train waits for nothing (not for Auto Kill,
