@@ -3681,15 +3681,15 @@ do
 			table.insert(pg.entries, 2, basisEntry)
 			table.insert(pg.entries, 3, timeEntry)
 			table.insert(pg.entries, 4, speedEntry)
-			-- TOGGLE "Always Fly": ON by itself at every execute (not saved). Off = the hub lands you and stops flying by itself.
+			-- TOGGLE "Always Fly": saved with your configuration (ON the very first time). Off = the hub lands you and stops flying by itself.
 			table.insert(pg.entries, 5, {
-				type = "toggle", name = "Always Fly (RECOMMENDED FOR AUTO FARM!!)", icon = "🕊", default = true, noSave = true,
+				type = "toggle", name = "Always Fly (RECOMMENDED FOR AUTO FARM!!)", icon = "🕊", default = true,
 				desc = "Auto Train flies up before each move to a spot and lands after it (Death Grind: after the death spot). Off = no flying.",
 				callback = function(v) SPTS.flyAlways = v == true end,
 			})
-			-- TOGGLE "Always Walk": ON by itself at every execute (not saved). Before a take-off the hub switches you to Walk.
+			-- TOGGLE "Always Walk": saved with your configuration (ON the very first time). Before a take-off the hub switches you to Walk.
 			table.insert(pg.entries, 6, {
-				type = "toggle", name = "Always Walk (before flying)", icon = "🚶", default = true, noSave = true,
+				type = "toggle", name = "Always Walk (before flying)", icon = "🚶", default = true,
 				desc = "Before each take-off, switches you to Walk (slower, lower jump) so you don't bump ceilings. Sets the Walk/Run key to Keypad 1.",
 				callback = function(v) SPTS.walkAlways = v == true end,
 			})
