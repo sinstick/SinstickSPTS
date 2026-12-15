@@ -5509,15 +5509,28 @@ do
 			-- ALWAYS FLY OFF: the move still starts with ONE jump. Tools come off (Meditate / chain), you jump once (no flying) and the
 			-- teleport happens in the air. The caller sets SPTS.flyHoldUntil = 0 after the move so the tools come back.
 			-- Already flying (the game says so) = nothing to do. Returns true when you left the ground.
+			-- NOT FLYING WHILE TRAINING MOVEMENT / JUMP (Sinstick): if the game says you fly (an accidental take-off), one Space
+			-- press lands you. Used by the Movement / Jump check below (every 2 s).
+			function SPTS.landIfFlying()
+				local ch = player.Character
+				local hm = ch and ch:FindFirstChildOfClass("Humanoid")
+				if not (hm and hm.Health > 0) then return end
+				hookFlyStatus()
+				if gameSaysFlying() == true and os.clock() - (SPTS.lastHubTp or 0) > 1 then landOff(hm, "Movement / Jump training: no flying", true) end
+			end
 			function SPTS.jumpOnce()
 				local ch = player.Character
 				local hm = ch and ch:FindFirstChildOfClass("Humanoid")
 				if not (hm and hm.Health > 0) then return false end
 				hookFlyStatus()
 				if gameSaysFlying() == true then return true end
+				-- ALREADY IN THE AIR (bouncing on the trampoline, mid-jump): no Space press - a press in the air is the game's
+				-- "start flying", which left you stuck flying at the next spot (Jump Power -> Movement Speed). You are up already.
+				if hm.FloorMaterial == Enum.Material.Air then return true end
 				SPTS.flyHoldUntil = os.clock() + 4   -- (hands stay empty until the move is done)
 				pcall(function() hm:UnequipTools() end)
 				task.wait(0.3)
+				if hm.FloorMaterial == Enum.Material.Air then SPTS.flyHoldUntil = 0 return true end   -- (left the ground meanwhile)
 				pressKey(Enum.KeyCode.Space)   -- (phone: a tap on the jump button)
 				local up = false
 				local t0 = os.clock()
@@ -5999,6 +6012,7 @@ do
 						if (wiggleWanted() or (SPTS.MODE_STAT[SPTS.mainTrain] and not SPTS.huntActive and not SPTS.tpHeld()))
 							and hum and hum.Health > 0 and os.clock() - lastWalkCheck > 2 and SPTS.ensureWalk then
 							lastWalkCheck = os.clock()
+							if SPTS.landIfFlying then pcall(SPTS.landIfFlying) end   -- (stuck flying after a move: land first)
 							pcall(SPTS.ensureWalk)
 						end
 						-- (never while you type in a text box, or the letters would end up in it)
