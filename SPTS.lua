@@ -6742,7 +6742,8 @@ do
 		desc = "Pick a training spot to teleport.",
 		inlineIcon = function(opt)
 			local at = tpIconAt[opt]
-			if at then return SPTS.tpIcons[at[2]] or GAME_ICONS.bt, at[1] end
+			-- (the Fist picture has more empty room around the fist: shown a bit bigger)
+			if at then return SPTS.tpIcons[at[2]] or GAME_ICONS.bt, at[1], (at[2] == "fs" and 5 or 0) end
 			return nil
 		end,
 		callback = function(opt) tpChoice = opt end,
@@ -12202,10 +12203,10 @@ local function buildDropdown(row, entry)
 	-- option leaves for it ("Ice Bath (100     )"), and fades / slides with its text.
 	local function inlineIcon(lab, text)
 		local old = lab:FindFirstChild("InlineIcon")
-		local img, prefix
+		local img, prefix, extra
 		if entry.inlineIcon then
-			local ok, a, b = pcall(entry.inlineIcon, text)
-			if ok then img, prefix = a, b end
+			local ok, a, b, c = pcall(entry.inlineIcon, text)
+			if ok then img, prefix, extra = a, b, c end
 		end
 		if not (img and prefix) then
 			if old then old:Destroy() end
@@ -12256,7 +12257,8 @@ local function buildDropdown(row, entry)
 		post.Text = (s0:sub(#prefix + 1):gsub("^%s+", ""))
 		holder.ZIndex, pre.ZIndex, ic.ZIndex, post.ZIndex = lab.ZIndex, lab.ZIndex, lab.ZIndex, lab.ZIndex
 		ic.Image = img
-		ic.Size = UDim2.fromOffset(lab.TextSize + 6, lab.TextSize + 6)   -- (a bit bigger than the text)
+		local sz = lab.TextSize + 6 + (tonumber(extra) or 0)   -- (a bit bigger than the text; + extra pixels for some icons)
+		ic.Size = UDim2.fromOffset(sz, sz)
 		lab.MaxVisibleGraphemes = 0
 	end
 	inlineIcon(txt, current)
