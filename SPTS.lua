@@ -5959,21 +5959,11 @@ do
 				local cs = SPTS.currentSpot
 				if cs and JUMP_OK[cs.name] then return true end
 				if not hrp then return false end
-				-- DUMBBELL ("where you are", no fixed spot): decided ONCE where the lifting started - the nearest training spot within
-				-- 60 studs (the sun: the 10T Fist area). The W / S moving drifts you a few studs, which used to fail the tight check
-				-- below and stopped the jumps while you kept moving side to side.
+				-- DUMBBELL ("where you are", no fixed spot): it ALWAYS jumps - any area (Sinstick: the area doesn't matter with the
+				-- dumbbell). The place where the lifting started is kept (dumbJump.pos) only so the W / S moving can steer back to it.
 				if cs and cs.name == "where you are" then
-					if not dumbJump or (hrp.Position - dumbJump.pos).Magnitude > 60 then
-						local best, bestD
-						for _, list in pairs(SPTS.SPOTS) do
-							for _, sp in ipairs(list) do
-								local d = (hrp.Position - sp.cf.Position).Magnitude
-								if not bestD or d < bestD then best, bestD = sp, d end
-							end
-						end
-						dumbJump = { pos = hrp.Position, ok = best ~= nil and bestD <= 60 and JUMP_OK[best.name] == true }
-					end
-					return dumbJump.ok
+					if not dumbJump or (hrp.Position - dumbJump.pos).Magnitude > 60 then dumbJump = { pos = hrp.Position } end
+					return true
 				end
 				dumbJump = nil
 				local best, bestD
