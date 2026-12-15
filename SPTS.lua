@@ -5066,8 +5066,8 @@ do
 			-- TOOL KEYS: the hotbar key pressed for each Main Train option
 			--   Movement Speed / Jump Power -> 1 (Fist, side training)   Fist -> 1 (the game auto-clicks it)
 			--   Body Toughness -> no tool (the area trains it; the Sub Train decides)   Psychic -> 3 (then it is pressed once to start the grind)
-			local TOOL_KEY = {
-				["Movement Speed"] = Enum.KeyCode.One, ["Jump Power"] = Enum.KeyCode.One, Fist = Enum.KeyCode.One,
+			local TOOL_KEY = {   -- (Movement Speed / Jump Power Main Train: no tool - empty hands, no Fist training on the side)
+				Fist = Enum.KeyCode.One,
 				Psychic = Enum.KeyCode.Three,
 			}
 			local VK = { One = 0x31, Two = 0x32, Three = 0x33, Space = 0x20, KeypadOne = 0x61 }
