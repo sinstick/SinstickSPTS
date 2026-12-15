@@ -143,7 +143,7 @@ SPTS.SUB_BY_MAIN = {
 }
 -- SPECIAL: these user ids see the [Main] tab as [Special]: everything is the same, only the Main / Sub Train lists change.
 SPTS.SPECIAL = SPECIAL_IDS[player.UserId] == true   -- (the list is at the very top of the script)
-SPTS.SPECIAL_MODES = { "Fist Strength", "Fist Weight", "Body Toughness", "Body Chains", "Psychic", "Movement Speed", "Jump Power" }
+SPTS.SPECIAL_MODES = { "Fist Strength", "Fist Weight", "Body Toughness", "Body Chains", "Movement Speed", "Jump Power", "Psychic" }
 -- [Special] Main Train -> the training it really is (its spots / stat)
 SPTS.SPECIAL_MAIN = {
 	["Fist Strength"] = "Fist", ["Fist Weight"] = "Fist", Fist = "Fist",
