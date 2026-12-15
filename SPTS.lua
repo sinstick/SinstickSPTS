@@ -152,12 +152,12 @@ SPTS.SPECIAL_MAIN = {
 }
 -- [Special] Sub Train options of each Main Train (Movement Speed / Jump Power have none)
 SPTS.SPECIAL_SUB = {
-	-- (Fist Strength grey: it's already the Main Train). v1.44: None before the moving ones, and Movement/Jump split in three
-	["Fist Strength"] = { "Fist Strength", "None", "Movement Speed", "Jump Force", "MS/JF" },
+	-- v1.44: a list never has its own Main Train in it; "None" is in every one (first, shown grey but you can pick it)
+	["Fist Strength"] = { "None", "Movement Speed", "Jump Force", "MS/JF" },
 	-- the dumbbell works anywhere, so with Fist Weight the Fist spot is used (no teleport) - one tool at a time, never two
-	["Dumbbells"] = { "Body Toughness", "Movement/Jump", "None" },   -- (Body Toughness = you go to the BT area WITH the dumbbell in hand; no Body Chains / Psychic)
+	["Dumbbells"] = { "None", "Body Toughness", "Movement/Jump" },   -- (Body Toughness = you go to the BT area WITH the dumbbell in hand; no Body Chains / Psychic)
 	-- Body Toughness (v1.44): Movement Speed = only the W / S moving, Jump Force = only the jumps, MS/JF = both (the old Movement/Jump)
-	["Body Toughness"] = { "Fist Strength", "Dumbbells", "Movement Speed", "Jump Force", "MS/JF", "Psychic" },
+	["Body Toughness"] = { "None", "Fist Strength", "Dumbbells", "Movement Speed", "Jump Force", "MS/JF", "Psychic" },
 	-- Body Chains: NO Sub Train (v1.44 - the chain is held on its own)
 	-- Psychic: NO Sub Train (Sinstick, v1.44 - the old "Body Toughness" one, meditating in the BT area under 1M PP, is gone)
 	-- Movement Speed / Jump Power (v1.44): the Fist tool or the dumbbell in your hand on the treadmill / trampoline.
@@ -167,9 +167,9 @@ SPTS.SPECIAL_SUB = {
 }
 -- EVERYONE ELSE uses the same Main Train list: the chain is only a Main Train (Body Chains has no Sub Train), Psychic has no Sub Train.
 SPTS.NORMAL_SUB = {
-	["Fist Strength"] = { "Fist Strength", "None", "Movement Speed", "Jump Force", "MS/JF" },
-	["Dumbbells"] = { "Body Toughness", "Movement/Jump", "None" },
-	["Body Toughness"] = { "Fist Strength", "Dumbbells", "Movement Speed", "Jump Force", "MS/JF", "Psychic" },
+	["Fist Strength"] = { "None", "Movement Speed", "Jump Force", "MS/JF" },
+	["Dumbbells"] = { "None", "Body Toughness", "Movement/Jump" },
+	["Body Toughness"] = { "None", "Fist Strength", "Dumbbells", "Movement Speed", "Jump Force", "MS/JF", "Psychic" },
 }
 -- (Psychic has no Sub Train any more: SUB_FOR.Psychic stays unset)
 SPTS.SUB_FOR["Movement Speed"], SPTS.SUB_FOR["Jump Power"] = true, true   -- (Fist Strength / Dumbbells / None)
@@ -4485,7 +4485,7 @@ do
 		type = "dropdown", name = "Sub Train", icon = "➕", options = subOpts, default = SPTS.subTrain, width = 240,
 		desc = "What you do at the Main Train spot (tool, or the leg weight for speed + jump).",
 		-- grey (can't be picked) when it is already the Main Train
-		isDisabled = function(opt) return (SPTS.mainTrain == "Fist" and opt == "Fist Strength" and not SPTS.fistWeight) or opt == SPTS.mainShown end,
+		isDim = function(opt) return opt == "None" end,   -- (grey, but you can pick it)
 		callback = function(opt)
 			-- picked BY YOU (not by Auto Quest): Auto Quest keeps your Sub Train as long as its Main Train stays this one
 			if not SPTS.questSettingSub and not Config.applying then SPTS.subManual = { main = SPTS.mainShown, sub = opt } end
@@ -12720,6 +12720,8 @@ local function buildDropdown(row, entry)
 			else
 			-- entry.isDisabled(option) = true -> the option is grey and can't be picked
 			local disabled = (not multi) and (not selected) and entry.isDisabled ~= nil and entry.isDisabled(opt) == true
+			-- entry.isDim(option) = true -> grey text, but it CAN be picked
+			local dim = (not selected) and not disabled and entry.isDim ~= nil and entry.isDim(opt) == true
 			local o = new("TextButton", {
 				Name = "Option", LayoutOrder = i, Size = UDim2.new(1, 0, 0, itemH - 2), ZIndex = 51,
 				AutoButtonColor = false, Text = "", BorderSizePixel = 0,
@@ -12731,7 +12733,7 @@ local function buildDropdown(row, entry)
 				Position = UDim2.fromOffset(animate and 32 or 14, 0), Size = UDim2.new(1, -44, 1, 0), ZIndex = 52,
 				BackgroundTransparency = 1, Text = tostring(opt), TextSize = 16,
 				TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-				TextColor3 = selected and Color3.new(1, 1, 1) or (disabled and Color3.fromRGB(80, 80, 80) or C.sub),
+				TextColor3 = selected and Color3.new(1, 1, 1) or (disabled and Color3.fromRGB(80, 80, 80) or (dim and Color3.fromRGB(115, 115, 115) or C.sub)),
 				Font = selected and Enum.Font.GothamMedium or Enum.Font.Gotham,
 				TextTransparency = animate and 1 or 0,
 			}, o)
