@@ -2017,6 +2017,27 @@ local HOP = (function()
 	recent[game.JobId] = os.time()
 	pcall(Store.write, RECENT_FILE, HttpService:JSONEncode(recent))
 
+	-- REFUSED SERVERS (v1.45): servers Roblox wouldn't let you into ("This experience is restricted", full, closed...) are
+	-- remembered for 30 minutes (WORST - SPTS/refused_servers.json) and skipped, so a hop doesn't keep picking them again.
+	local REFUSED_FILE, REFUSED_KEEP = "refused_servers.json", 30 * 60
+	local refused = {}
+	pcall(function()
+		local raw = Store.read(REFUSED_FILE)
+		local d = raw and HttpService:JSONDecode(raw)
+		if type(d) == "table" then
+			for id, at in pairs(d) do if type(at) == "number" and os.time() - at < REFUSED_KEEP then refused[id] = at end end
+		end
+	end)
+	local function markRefused(id)
+		refused[id] = os.time()
+		pcall(Store.write, REFUSED_FILE, HttpService:JSONEncode(refused))
+	end
+	-- Roblox tells the game right away when a teleport is refused: no more waiting 8 s to find out
+	local lastTpFail = nil
+	connect(TeleportService.TeleportInitFailed, function(plr, result, msg)
+		if plr == player then lastTpFail = { result = result, msg = tostring(msg or "") } end
+	end)
+
 	-- AUTO EXECUTE: the hub is queued to run again after a teleport (server hop, auto rejoin...), loaded from SCRIPT_URL
 	-- (so it is always the newest version). Turning the toggle off writes autoexec.txt = 0 and the queued code then does nothing.
 	local SCRIPT_URL = "https://raw.githubusercontent.com/sinstick/SinstickSPTS/refs/heads/test-1.44/SPTS.lua"   -- (TEST branch: back to main when merged)
@@ -2115,9 +2136,11 @@ loadstring(game:HttpGet(%q .. "?t=" .. os.time()))()   -- (the number makes the 
 		if hopping then return false, "already hopping" end
 		hopping = true
 		local list = serverList(strict)
-		local good, skippedRecent, fits = {}, {}, 0
+		local good, skippedRecent, fits, nRefused = {}, {}, 0, 0
 		for _, sv in ipairs(list) do
-			if sv.id ~= game.JobId and sv.playing < sv.maxPlayers and (not strict or sv.playing <= serverCount) then
+			local isRefused = refused[sv.id] and os.time() - refused[sv.id] < REFUSED_KEEP
+			if isRefused then nRefused = nRefused + 1 end
+			if not isRefused and sv.id ~= game.JobId and sv.playing < sv.maxPlayers and (not strict or sv.playing <= serverCount) then
 				fits = fits + 1
 				if not recent[sv.id] then good[#good + 1] = sv else skippedRecent[#skippedRecent + 1] = sv end
 			end
@@ -2125,8 +2148,8 @@ loadstring(game:HttpGet(%q .. "?t=" .. os.time()))()   -- (the number makes the 
 		-- strict: the counts are fresh, so a server you were in earlier is fine again if it has few enough players now
 		if strict and #good == 0 and #skippedRecent > 0 then good = skippedRecent end
 		if strict then
-			SPTS.log("info", ("Auto Server Hop: %d servers in the list, %d with %d player%s or fewer (%d of them you were in this hour)")
-				:format(#list, fits, serverCount, serverCount == 1 and "" or "s", #skippedRecent))
+			SPTS.log("info", ("Auto Server Hop: %d servers in the list, %d with %d player%s or fewer (%d of them you were in this hour, %d skipped: Roblox refused them earlier)")
+				:format(#list, fits, serverCount, serverCount == 1 and "" or "s", #skippedRecent, nRefused))
 		end
 		table.sort(good, function(a, b)
 			local da, db = math.abs(a.playing - serverCount), math.abs(b.playing - serverCount)
@@ -2152,14 +2175,34 @@ loadstring(game:HttpGet(%q .. "?t=" .. os.time()))()   -- (the number makes the 
 			return false, "no other server found (recent ones are skipped)"
 		end
 		if autoExec then queueSelf() end
-		for i = 1, math.min(#good, 5) do   -- if a teleport fails, the next closest one is tried
+		-- if a teleport fails, the next closest one is tried (up to 12). A refusal is seen at once (TeleportInitFailed), the
+		-- server is remembered as refused, and the next one is tried after a short pause; no answer in 8 s = didn't work either.
+		local nRef = 0
+		for i = 1, math.min(#good, 12) do
 			local sv = good[i]
 			SPTS.log("info", ("Server hop%s: joining a server with %d players"):format(reason and (" (" .. reason .. ")") or "", sv.playing))
-			pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, sv.id, player) end)
-			task.wait(8)   -- still here after 8 s = that teleport didn't work
+			lastTpFail = nil
+			local okT, errT = pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, sv.id, player) end)
+			if not okT then lastTpFail = { result = "Error", msg = tostring(errT) } end
+			local t0 = os.clock()
+			while alive and not lastTpFail and os.clock() - t0 < 8 do task.wait(0.1) end
 			if not alive then break end
+			local f = lastTpFail
+			if f then
+				local res = tostring(f.result):gsub("^Enum%.TeleportResult%.", "")
+				if res == "Flooded" or res == "IsTeleporting" then
+					task.wait(5)   -- (too many teleports too fast: wait, this server isn't the problem)
+				else
+					markRefused(sv.id)
+					nRef = nRef + 1
+					SPTS.log("info", ("Server hop: Roblox refused that server (%s%s) - trying the next one")
+						:format(res, f.msg ~= "" and (": " .. f.msg) or ""))
+					task.wait(1.5)
+				end
+			end
 		end
 		hopping = false
+		if nRef > 0 then return false, ("Roblox refused %d server%s (skipped from now on)"):format(nRef, nRef == 1 and "" or "s") end
 		return false, "teleports didn't go through"
 	end
 
